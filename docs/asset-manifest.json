@@ -1,0 +1,136 @@
+{
+  "project": "Phelembe Design & Construction",
+  "challenge_entry": "006",
+  "north_star": "B1 — Cinematic Architecture / From Lines to Life",
+  "asset_format": "WebP",
+  "business_source": {
+    "type": "user-supplied TikTok screenshot",
+    "url": "https://www.tiktok.com/@phelembearchitect",
+    "business_name": "Phelembe Design & Construction",
+    "area": "Mbombela, Mpumalanga",
+    "whatsapp_e164": "+27720890679",
+    "advertised_services": [
+      "House plans",
+      "Construction of homes"
+    ],
+    "verified_original_project_assets": false
+  },
+  "assets": [
+    {
+      "path": "design/north-star-approved.webp",
+      "alt": "Approved North Star",
+      "provenance": "approved-mockup",
+      "usage": "Internal design reference only; not a website background.",
+      "width": 1199,
+      "height": 1312,
+      "bytes": 379564,
+      "sha256": "e40aab71828befba62938464fe3ecf52b604caa4ca9f74a1f0495c7e72681d01",
+      "public_portfolio_claim": false
+    },
+    {
+      "path": "design/north-star-variant.webp",
+      "alt": "Supporting warm-palette mockup",
+      "provenance": "supporting-mockup",
+      "usage": "Internal design reference only.",
+      "width": 1194,
+      "height": 1317,
+      "bytes": 421144,
+      "sha256": "52fa8b2ae7acb87378ce489528ec9a5549a0622441b05d9b43db7a5690143add",
+      "public_portfolio_claim": false
+    },
+    {
+      "path": "public/assets/hero/finished-residence.webp",
+      "alt": "Modern two-storey house concept at dusk",
+      "provenance": "generated-concept",
+      "usage": "Hero final reveal layer; right-focused, keep text live on left.",
+      "width": 1672,
+      "height": 941,
+      "bytes": 251562,
+      "sha256": "1458defcf409935662db3f172c1b8ab81f2883cd644888e7ff883947edd39ea9",
+      "public_portfolio_claim": false
+    },
+    {
+      "path": "public/assets/hero/wireframe-residence.webp",
+      "alt": "Same hero house in architectural wireframe",
+      "provenance": "generated-concept",
+      "usage": "Initial layer of hero reveal, visually aligned with finished-residence.webp; verify exact clip alignment on implementation.",
+      "width": 1672,
+      "height": 941,
+      "bytes": 269220,
+      "sha256": "7fd6c866edd5b984a9844927a751d0e320c37bc9e739156946d5cd5301a6a19d",
+      "public_portfolio_claim": false
+    },
+    {
+      "path": "public/assets/studio/studio-feature.webp",
+      "alt": "Perspective conceptual house with wireframe detail",
+      "provenance": "generated-concept",
+      "usage": "House Studio feature image and static fallback, not a 3D model.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 223654,
+      "sha256": "459cadca4b1c51fbcb20c8d870c19f118e927819a7b98ddcd1ed1cdc5b8e0137",
+      "public_portfolio_claim": false
+    },
+    {
+      "path": "public/assets/services/architectural-drafting.webp",
+      "alt": "Architectural drawings on warm timber desk",
+      "provenance": "generated-concept",
+      "usage": "Architectural design services / consultation visual, drawings illustrative only.",
+      "width": 1536,
+      "height": 864,
+      "bytes": 249798,
+      "sha256": "502e3dcea39ac261b5b3f540d2f98d8c4d342b761ef86e55e76b1fc0c60a5409",
+      "public_portfolio_claim": false
+    },
+    {
+      "path": "public/assets/services/construction-site.webp",
+      "alt": "Partially built residential structure",
+      "provenance": "generated-concept",
+      "usage": "Construction services visual; not an actual Phelembe site.",
+      "width": 1536,
+      "height": 894,
+      "bytes": 364744,
+      "sha256": "73cafb85df81a273425547ab81cbeb892d6d85d0c12b371327356fa0f2598573",
+      "public_portfolio_claim": false
+    },
+    {
+      "path": "public/assets/concepts/luxury-residence.webp",
+      "alt": "Contemporary two-storey residence concept with pool",
+      "provenance": "generated-concept",
+      "usage": "Example design concept gallery.",
+      "width": 1536,
+      "height": 864,
+      "bytes": 357822,
+      "sha256": "09b7aeb9c337112820732c5471dc287e8dcda4428aa35d88b4f08507bd5a6cfd",
+      "public_portfolio_claim": false
+    },
+    {
+      "path": "public/assets/concepts/family-home.webp",
+      "alt": "Single-storey family home concept",
+      "provenance": "generated-concept",
+      "usage": "Example design concept gallery.",
+      "width": 1536,
+      "height": 768,
+      "bytes": 297714,
+      "sha256": "e5457c4129e169c2422e476adeb90b7b8908088081a640a6e226271ba08111a5",
+      "public_portfolio_claim": false
+    },
+    {
+      "path": "public/assets/concepts/multi-unit.webp",
+      "alt": "Contemporary townhouse row concept",
+      "provenance": "generated-concept",
+      "usage": "Example design concept gallery.",
+      "width": 1536,
+      "height": 768,
+      "bytes": 319336,
+      "sha256": "25bae87450d284086b7a2f478c5a35c1aacbdcb4f3902ba5925557232e84724c",
+      "public_portfolio_claim": false
+    }
+  ],
+  "unresolved": [
+    "Original brand logo",
+    "Authorized portfolio drawings and site photos",
+    "Project names, locations, dates and scope",
+    "Unverified email, other social profiles and additional service offerings"
+  ]
+}
