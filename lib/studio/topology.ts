@@ -172,10 +172,17 @@ export function addRoom(level: Level, polygon: Point[], name: string, type: Room
 }
 
 export function discoverRooms(level: Level, id = makeId): Level {
-  const rooms = [...level.rooms];
+  const faces = enclosedFaces(level).map((boundary) => ({ boundary, polygon: roomPolygon(level, boundary) }));
+  const rooms = level.rooms.map((room) => {
+    const outline = roomPolygon(level, room.boundary);
+    const inside = faces.filter(({ polygon }) => polygon.every((point, index) => contains(outline, point) &&
+      contains(outline, interpolate(point, polygon[(index + 1) % polygon.length], .5))));
+    if (inside.length < 2 || Math.abs(inside.reduce((total, { polygon }) => total + signedArea(polygon), 0) - Math.abs(signedArea(outline))) > 1) return room;
+    const largest = inside.reduce((a, b) => signedArea(a.polygon) >= signedArea(b.polygon) ? a : b);
+    return { ...room, boundary: largest.boundary };
+  });
   const known = rooms.map((room) => roomPolygon(level, room.boundary));
-  for (const boundary of enclosedFaces(level)) {
-    const polygon = roomPolygon(level, boundary);
+  for (const { boundary, polygon } of faces) {
     if (known.some((room) => polygonsOverlap(polygon, room))) continue;
     rooms.push({ id: id(), name: `Room ${rooms.length + 1}`, type: "Custom room", boundary, floorMaterial: "floor-tiles", ceilingMaterial: "paint" });
     known.push(polygon);

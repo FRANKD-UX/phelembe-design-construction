@@ -20,3 +20,9 @@ Baseline captures at 1440 × 1000 (`prefers-reduced-motion: reduce`): `/tmp/open
 - ESLint, TypeScript, GitHub Pages build and export validation passed.
 - Pages Playwright: 16 passed (1.5m), including all ten baseline regressions, five pure/model/mesh tests and the browser conversion/undo/redo test. The first run exposed an ambiguous text selector (`Floor Plan` also matches `Customise this floor plan`); existing assertions now select the exact button in the visualisation controls.
 - Reviewed `/tmp/opencode/phelembe-v2/hs01-quick.png` against the baseline. The guided composition is retained; the additional mode and conversion controls take more space and segmented side walls show minor seams. The HS-01 capture uses the dev server, which includes a development indicator.
+
+## HS-02
+
+- ESLint, TypeScript, Pages build, original route/asset export validation, and `git diff --check` passed.
+- Pages Playwright: **24 passed** (48.4s). New checks draft a room with a real pointer drag, add an adjoining room numerically, verify a single shared wall, resize by exact dimensions, place a door and window, reject an overlapping opening, undo/redo, and move a shared vertex in an L-shaped plan. Responsive checks exercise expanded and normal layouts plus numeric room creation at 320, 375, 768, 1024, 1440 and 1920 px.
+- Desktop and mobile template captures: `/tmp/opencode/phelembe-v2/hs02-custom-1440.png` and `/tmp/opencode/phelembe-v2/hs02-custom-375.png`.

@@ -1,0 +1,77 @@
+.workspace {
+  margin-top: 14px;
+  border: 1px solid var(--sand);
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 13px/1.45 var(--sans);
+  min-width: 0;
+}
+.expanded {
+  width: calc(100vw - 32px);
+  max-width: 1920px;
+  position: relative;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.workspace :is(button, input, select, textarea) { font: inherit; max-width: 100%; }
+.workspace :is(button, input:not([type="checkbox"]), select, textarea) {
+  min-height: 38px;
+  border: 1px solid var(--sand);
+  border-radius: 2px;
+  background-color: var(--paper);
+  color: var(--earth);
+  padding: 5px 8px;
+}
+.workspace button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-weight: 680; }
+.workspace button:hover:not(:disabled) { background-color: #ebdcd0; }
+.workspace button[aria-pressed="true"] { background-color: var(--burgundy); color: white; border-color: var(--burgundy); }
+.workspace button[aria-pressed="true"]:hover { background-color: #551316; }
+.workspace button:disabled { color: #73675d; background-color: #eee7de; cursor: default; }
+.workspace :is(button, input, select, textarea, summary, svg):focus-visible { outline: 2px solid var(--burgundy); outline-offset: 2px; }
+.workspace summary { cursor: pointer; font-weight: 720; min-height: 38px; padding: 9px; color: var(--earth); }
+.workspace label { display: block; color: var(--earth); font-size: 12px; font-weight: 680; min-width: 0; }
+.workspace form { display: grid; gap: 8px; min-width: 0; }
+.workspace form :is(input, select, textarea), .workspace :global(.drafting-form-wrap) select { display: block; width: 100%; margin-top: 3px; }
+.workspace :global(.drafting-heading) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.workspace :global(.drafting-heading) h2 { font: 720 clamp(20px, 3vw, 31px)/1.2 var(--sans); overflow-wrap: anywhere; }
+.workspace :global(.drafting-heading) p { color: var(--burgundy); font-weight: 750; margin-bottom: 4px; }
+.workspace :global(.drafting-toolbar) { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 7px; border-bottom: 1px solid var(--line); }
+.workspace :global(.drafting-toolbar) label { display: inline-flex; align-items: center; gap: 5px; }
+.workspace :global(.drafting-toggle) { min-height: 38px; padding: 1px 5px; }
+.workspace :global(.drafting-toggle) input { accent-color: var(--burgundy); width: 18px; height: 18px; }
+.workspace :global(.drafting-layout) { display: grid; grid-template-columns: minmax(120px, .64fr) minmax(0, 3.5fr) minmax(215px, 1.2fr); }
+.workspace :global(.drafting-tools) { border-right: 1px solid var(--line); }
+.workspace :global(.drafting-tools) > div { display: grid; gap: 4px; padding: 0 6px 7px; }
+.workspace :global(.drafting-tools) button { justify-content: flex-start; text-align: left; }
+.workspace :global(.drafting-main) { min-width: 0; background: var(--ivory); }
+.workspace :global(.drafting-main) > p { padding: 8px 10px; font-size: 12px; border-top: 1px solid var(--line); }
+.workspace :global(.drafting-canvas) { display: block; width: 100%; height: clamp(335px, 48vw, 620px); background: #f1e8dd; user-select: none; touch-action: none; cursor: crosshair; }
+.workspace :global(.drafting-canvas):focus-visible { outline-offset: -3px; }
+.workspace :global(.drafting-canvas)[data-tool="select"] { cursor: default; }
+.workspace :global(.drafting-canvas)[data-tool="pan"] { cursor: grab; }
+.workspace :global(.drafting-canvas)[data-tool="pan"]:active { cursor: grabbing; }
+.workspace :global(.drafting-property) { border-left: 1px solid var(--line); min-width: 0; }
+.workspace :global(.drafting-form-wrap) { display: grid; gap: 8px; padding: 0 10px 10px; }
+.workspace :global(.drafting-fields) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.workspace :global(.drafting-inspector) { display: grid; gap: 8px; }
+.workspace :global(.drafting-inspector) form + form, .workspace :global(.drafting-inspector) form + p { margin-top: 8px; }
+.workspace :global(.drafting-status) { border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 3px 14px; padding: 7px 10px; color: var(--earth); background: #eee3d6; }
+.workspace :global(.drafting-message) { min-height: 30px; padding: 6px 10px; color: var(--earth); }
+.workspace :global(.drafting-message)[role="alert"] { color: var(--burgundy); font-weight: 700; }
+.workspace :global(.drafting-schedule) { border-top: 1px solid var(--line); }
+.workspace :global(.drafting-schedule) ul { list-style: none; padding: 0; margin: 0 10px; }
+.workspace :global(.drafting-schedule) li { display: flex; justify-content: space-between; gap: 5px; border-bottom: 1px solid var(--line); padding: 5px 0; }
+.workspace :global(.drafting-schedule) p, .workspace :global(.studio-disclaimer) { padding: 8px 10px; margin: 0; }
+.workspace :global(.studio-disclaimer) { border-top: 1px solid var(--line); }
+@media (max-width: 880px) {
+  .workspace :global(.drafting-layout) { grid-template-columns: minmax(0, 1fr); }
+  .workspace :global(.drafting-tools), .workspace :global(.drafting-property) { border-inline: 0; }
+  .workspace :global(.drafting-tools) > div { display: flex; flex-wrap: wrap; }
+  .workspace :global(.drafting-property) { border-top: 1px solid var(--line); }
+  .workspace :is(button, input:not([type="checkbox"]), select, summary) { min-height: 44px; }
+  .workspace :global(.drafting-heading) { padding: 8px; }
+}
+@media (max-width: 430px) {
+  .workspace :global(.drafting-canvas) { height: 320px; }
+  .workspace :global(.drafting-toolbar) { padding: 5px; }
+}
