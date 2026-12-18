@@ -3,7 +3,7 @@ import { bounds, cross, edgeKey, interpolate, length, projection, roomPolygon, r
 import { addRoom, discoverRooms, enclosedFaces, insertWalls } from "./topology";
 import { openingFits } from "./validation";
 
-export type Selection = { kind: "room" | "wall" | "opening" | "vertex"; id: string };
+export type Selection = { kind: "room" | "wall" | "opening" | "vertex" | "furniture"; id: string };
 
 export function rectangle(a: Point, b: Point) {
   return [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
@@ -74,6 +74,7 @@ export function mergeWalls(level: Level, first: Wall, second: Wall) {
 }
 
 export function deleteSelection(level: Level, selection: Selection): Level {
+  if (selection.kind === "furniture") return { ...level, furniture: level.furniture.filter(({ id }) => id !== selection.id) };
   if (selection.kind === "opening") return { ...level, openings: level.openings.filter(({ id }) => id !== selection.id) };
   if (selection.kind === "room") return { ...level, rooms: level.rooms.filter(({ id }) => id !== selection.id) };
   const removed = new Set(level.walls.filter((wall) => selection.kind === "wall" ? wall.id === selection.id :

@@ -7,7 +7,7 @@
 | HS-02 — Custom floor plan editor | Passed | Blank plan through rectangular and concave rooms, shared wall edits, wall-bound apertures and history; 24 passing checks. |
 | HS-03 — Procedural 3D | Passed | Concave and aperture mesh assertions, exact live editing, exploded and WebGL fallback; 29 passing checks. |
 | HS-04 — Storeys, stairs and roofs | Passed | Connected floors, real stairwell cuts and four roof types; 32 passing checks. |
-| HS-05 — Furniture | Pending | Matching editable 2D/3D furniture. |
+| HS-05 — Furniture | Passed | 34 procedural objects; editable, synchronized geometry and placement warnings. |
 | HS-06 — Walkthrough | Pending | Interior navigation and collision. |
 | HS-07 — Local library and export | Pending | Persistence and portable round trip, files and quotation. |
 | HS-08 — Release verification | Pending | Automated scenarios, visual, accessibility, performance and Pages checks. |

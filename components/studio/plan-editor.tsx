@@ -5,8 +5,9 @@ import { rectangle, snapPoint, type Selection } from "../../lib/studio/commands"
 import { metres, type Level, type Point } from "../../lib/studio/document";
 import { bounds, interpolate, length, projection, roomSchedule, vertexMap } from "../../lib/studio/planar";
 import type { StairConnection } from "../../lib/studio/storeys";
+import { furnitureFootprint } from "../../lib/studio/furniture";
 
-export type Tool = "select" | "pan" | "rectangle" | "polygon" | "wall" | "door" | "window" | "stair" | "measure" | "delete";
+export type Tool = "select" | "pan" | "rectangle" | "polygon" | "wall" | "door" | "window" | "stair" | "furniture" | "measure" | "delete";
 export type ViewBox = { x: number; y: number; width: number; height: number };
 export const initialView: ViewBox = { x: -1500, y: -2000, width: 15000, height: 11000 };
 export const fitPlan = (level: Level): ViewBox => {
@@ -20,8 +21,8 @@ export function zoomPlan(view: ViewBox, factor: number, focus = { x: view.x + vi
 }
 const points = (list: Point[]) => list.map(({ x, y }) => `${x},${y}`).join(" ");
 
-export function PlanDrawing({ level, selections = [], labelSize = 200, loose = [], showDimensions = true, handles = false }: {
-  level: Level; selections?: Selection[]; labelSize?: number; loose?: string[]; showDimensions?: boolean; handles?: boolean;
+export function PlanDrawing({ level, selections = [], labelSize = 200, loose = [], furnitureAlerts = [], showDimensions = true, handles = false }: {
+  level: Level; selections?: Selection[]; labelSize?: number; loose?: string[]; furnitureAlerts?: string[]; showDimensions?: boolean; handles?: boolean;
 }) {
   const vertices = vertexMap(level);
   const selected = (kind: Selection["kind"], id: string) => selections.some((item) => item.kind === kind && item.id === id);
@@ -61,6 +62,18 @@ export function PlanDrawing({ level, selections = [], labelSize = 200, loose = [
         })}
       </g>;
     })}
+    {level.furniture.map((item) => {
+      const outline = furnitureFootprint(item);
+      const active = selected("furniture", item.id);
+      const warning = furnitureAlerts.includes(item.id);
+      return <g key={item.id} data-kind="furniture" data-entity={item.id} data-furniture={item.catalogueId} data-rotation={item.rotation} data-warning={warning}>
+        <polygon points={points(outline)} stroke={warning || active ? "#70191d" : "#483729"} strokeDasharray={warning ? "4 3" : undefined}
+          fill={active ? "#dab6a6" : "#d8c5ae"} fillOpacity=".87" strokeWidth="1.3" vectorEffect="non-scaling-stroke" />
+        <line x1={outline[0].x} y1={outline[0].y} x2={outline[1].x} y2={outline[1].y} stroke="#70191d" strokeWidth="2.2" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+        <text x={item.position.x} y={item.position.y} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(labelSize * .78, item.width / 5, item.depth / 3)}
+          fill="#483729" pointerEvents="none">{item.catalogueId.replaceAll("-", " ")}</text>
+      </g>;
+    })}
     {handles && level.vertices.map((vertex) => <circle key={vertex.id} data-kind="vertex" data-entity={vertex.id}
       cx={vertex.x} cy={vertex.y} r={labelSize * .34} fill={selected("vertex", vertex.id) ? "#70191d" : "#fbf7f1"} stroke="#483729" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
   </>;
@@ -72,6 +85,7 @@ type PlanProps = {
   onShape: (points: Point[]) => void; onVertex: (id: string, point: Point) => void; onOpening: (wall: string, center: number) => void;
   onRemove: (item: Selection) => void; onMeasure: (distance: number) => void; loose: string[];
   floors: Level[]; stairs: StairConnection[]; onStairPosition: (position: Point) => void;
+  furnitureAlerts: string[]; onFurniturePosition: (position: Point) => void; onFurnitureMove: (id: string, position: Point) => void;
 };
 type Gesture = { screen: Point; start: Point; view: ViewBox; hit: Selection | null; pan: boolean; multi: boolean; dragged: boolean };
 
@@ -83,7 +97,8 @@ function drawingPoint(svg: SVGSVGElement, screen: Point) {
 const midpoint = (a: Point, b: Point) => interpolate(a, b, .5);
 
 export function PlanEditor(props: PlanProps) {
-  const { level, view, setView, tool, grid, snap, orthogonal, draft, setDraft, selections, select, onShape, onVertex, onOpening, onRemove, onMeasure, loose, floors, stairs, onStairPosition } = props;
+  const { level, view, setView, tool, grid, snap, orthogonal, draft, setDraft, selections, select, onShape, onVertex, onOpening, onRemove, onMeasure,
+    loose, floors, stairs, onStairPosition, furnitureAlerts, onFurniturePosition, onFurnitureMove } = props;
   const gridId = useId();
   const pointers = useRef(new Map<number, Point>());
   const active = useRef<Gesture | null>(null);
@@ -91,6 +106,7 @@ export function PlanEditor(props: PlanProps) {
   const [hover, setHover] = useState<Point | null>(null);
   const [dragOrigin, setDragOrigin] = useState<Point | null>(null);
   const [moveVertex, setMoveVertex] = useState<{ id: string; point: Point } | null>(null);
+  const [moveFurniture, setMoveFurniture] = useState<{ id: string; point: Point } | null>(null);
   const [measure, setMeasure] = useState<Point[]>([]);
   const labelSize = view.width * .015;
 
@@ -115,6 +131,7 @@ export function PlanEditor(props: PlanProps) {
       pinching.current = { distance: Math.max(1, length(a, b)), focus: drawingPoint(svg, center), midpoint: center, view, units: 1 / (svg.getScreenCTM()?.a ?? 1) };
       active.current = null;
       setMoveVertex(null);
+      setMoveFurniture(null);
       setDragOrigin(null);
       return;
     }
@@ -149,6 +166,10 @@ export function PlanEditor(props: PlanProps) {
     const cursor = position(event, screen, draft.at(-1) ?? gesture?.start);
     if (tool !== "select" && tool !== "delete") setHover(cursor);
     if (tool === "select" && gesture?.hit?.kind === "vertex" && gesture.dragged) setMoveVertex({ id: gesture.hit.id, point: cursor });
+    if (tool === "select" && gesture?.hit?.kind === "furniture" && gesture.dragged) {
+      const item = level.furniture.find(({ id }) => id === gesture.hit!.id);
+      if (item) setMoveFurniture({ id: item.id, point: { x: item.position.x + cursor.x - gesture.start.x, y: item.position.y + cursor.y - gesture.start.y } });
+    }
   }
 
   function finish(event: PointerEvent<SVGSVGElement>, cancel = false) {
@@ -157,15 +178,21 @@ export function PlanEditor(props: PlanProps) {
     const gesture = active.current;
     active.current = null;
     setMoveVertex(null);
+    setMoveFurniture(null);
     setDragOrigin(null);
     if (!gesture || gesture.pan || cancel) return;
     const screen = { x: event.clientX, y: event.clientY };
     const cursor = position(event, screen, draft.at(-1) ?? gesture.start);
     const { hit } = gesture;
     if (tool === "stair") onStairPosition(cursor);
+    if (tool === "furniture") onFurniturePosition(cursor);
     if (tool === "select") {
       select(hit, gesture.multi);
       if (hit?.kind === "vertex" && gesture.dragged) onVertex(hit.id, cursor);
+      if (hit?.kind === "furniture" && gesture.dragged) {
+        const item = level.furniture.find(({ id }) => id === hit.id);
+        if (item) onFurnitureMove(item.id, { x: item.position.x + cursor.x - gesture.start.x, y: item.position.y + cursor.y - gesture.start.y });
+      }
     }
     if (tool === "delete" && hit) onRemove(hit);
     if (tool === "door" || tool === "window") {
@@ -212,7 +239,10 @@ export function PlanEditor(props: PlanProps) {
         })}
       </g>;
     })}
-    <PlanDrawing level={level} selections={selections} labelSize={labelSize} loose={loose} handles={tool === "select" || tool === "delete"} />
+    <PlanDrawing level={level} selections={selections} labelSize={labelSize} loose={loose} furnitureAlerts={furnitureAlerts} handles={tool === "select" || tool === "delete"} />
+    {moveFurniture && level.furniture.filter(({ id }) => id === moveFurniture.id).map((item) => <polygon key={item.id}
+      points={points(furnitureFootprint({ ...item, position: moveFurniture.point }))} fill="#dab6a6" fillOpacity=".5" stroke="#70191d"
+      strokeWidth="2" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" pointerEvents="none" />)}
     {stairs.map(({ stair, layout, source }) => layout && <g data-stair={stair.id} key={stair.id} pointerEvents="none" fill="none" stroke="#70191d">
       {layout.footprints.map((polygon, index) => <polygon key={index} points={points(polygon)} strokeWidth="1.6" strokeDasharray={source === level.id ? undefined : "5 4"} vectorEffect="non-scaling-stroke" />)}
       {source === level.id && layout.steps.map(({ polygon }, index) => <line key={index} x1={polygon[0].x} y1={polygon[0].y} x2={polygon[1].x} y2={polygon[1].y} strokeWidth="1" vectorEffect="non-scaling-stroke" />)}

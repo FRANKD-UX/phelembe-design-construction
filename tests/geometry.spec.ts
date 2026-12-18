@@ -1,12 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three";
 import { addOpening } from "../lib/studio/commands";
-import { blankBuilding, blankLevel, type Point, type Roof, type Stair } from "../lib/studio/document";
+import { blankBuilding, blankLevel, type Furniture, type Point, type Roof, type Stair } from "../lib/studio/document";
 import { levelMesh, roofMesh, triangulate } from "../lib/studio/mesh";
-import { cross } from "../lib/studio/planar";
+import { bounds, cross } from "../lib/studio/planar";
 import { addRoom, insertWalls } from "../lib/studio/topology";
 import { appendFloor, checkStair, removeFloor } from "../lib/studio/storeys";
 import { validateDocument } from "../lib/studio/validation";
+import { catalogue, furnitureSolids } from "../lib/studio/catalogue";
+import { furnitureFootprint, furnitureWarnings } from "../lib/studio/furniture";
 
 test("concave floor triangulation preserves area and winding across both input directions", () => {
   const outline = [{ x: 0, y: 0 }, { x: 5000, y: 0 }, { x: 5000, y: 2000 }, { x: 2000, y: 2000 }, { x: 2000, y: 5000 }, { x: 0, y: 5000 }];
@@ -113,4 +115,35 @@ test("rectangular roof forms respect pitch, overhang and materials", () => {
     expect(geometry.boundingBox!.max.y).toBeCloseTo(type === "Flat" ? 3.05 : type === "Shed" ? 7.65 : 5.35);
     geometry.dispose();
   }
+});
+
+test("every furniture catalogue entry produces finite local geometry inside its rotated footprint", () => {
+  const objects = catalogue.flatMap(({ objects }) => objects);
+  expect(objects).toHaveLength(34);
+  for (const { id, width, depth, height } of objects) {
+    const item: Furniture = { id, catalogueId: id, position: { x: 2500, y: 4000 }, width, depth, height, rotation: 90, material: "timber" };
+    const outline = bounds(furnitureFootprint(item));
+    expect(outline.width).toBeCloseTo(depth);
+    expect(outline.height).toBeCloseTo(width);
+    const solids = furnitureSolids(item);
+    expect(solids.length).toBeGreaterThanOrEqual(2);
+    expect(solids.every(({ top, base }) => Number.isFinite(top) && Number.isFinite(base) && top > base)).toBe(true);
+    for (const point of solids.flatMap(({ polygon }) => polygon)) {
+      expect(point.x).toBeGreaterThanOrEqual(outline.x - .001);
+      expect(point.x).toBeLessThanOrEqual(outline.x + outline.width + .001);
+      expect(point.y).toBeGreaterThanOrEqual(outline.y - .001);
+      expect(point.y).toBeLessThanOrEqual(outline.y + outline.height + .001);
+    }
+  }
+});
+
+test("furniture collision warnings preserve objects and identify wall, bounds and another prop", () => {
+  const level = addRoom(blankLevel(), [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 4000 }, { x: 0, y: 4000 }], "Room", "Lounge");
+  const chair: Furniture = { id: "a", catalogueId: "dining-chair", position: { x: 150, y: 2300 }, width: 480, depth: 550, height: 920, rotation: 15, material: "timber" };
+  const furnished = { ...level, furniture: [chair, { ...chair, id: "b", position: { x: 500, y: 2300 } }] };
+  expect(furnitureWarnings(furnished)).toEqual([
+    { id: "a", messages: ["Overlaps a wall or its opening clearance", "Outside one enclosed room", "Overlaps another furniture object"] },
+    { id: "b", messages: ["Overlaps another furniture object"] },
+  ]);
+  expect(levelMesh(furnished, false).some(({ part }) => part === "furniture")).toBe(true);
 });

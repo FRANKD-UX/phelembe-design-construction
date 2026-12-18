@@ -3,8 +3,9 @@ import { bounds, cross, interpolate, length, roomPolygon, samePoint, signedArea,
 import { enclosedFaces } from "./topology";
 import { wallPanels } from "./walls";
 import type { StairLayout } from "./storeys";
+import { furnitureSolids } from "./catalogue";
 
-export type Part = "foundation" | "slab" | "floor" | "walls" | "ceiling" | "stair" | "roof structure" | "roof covering";
+export type Part = "foundation" | "slab" | "floor" | "walls" | "ceiling" | "stair" | "furniture" | "roof structure" | "roof covering";
 export type MeshPart = { part: Part; material: string; positions: number[] };
 type Triangle = [number, number, number];
 type XYZ = [number, number, number];
@@ -179,6 +180,7 @@ export function levelMesh(level: Level, foundation: boolean, incoming: StairLayo
     for (const piece of subtractOpenings(polygon, openingsAbove)) builder.prism("ceiling", room.ceilingMaterial, piece, level.ceiling - 22, level.ceiling - 2);
   }
   for (const layout of outgoing) for (const step of layout.steps) builder.prism("stair", "timber", step.polygon, step.base, step.top);
+  for (const item of level.furniture) for (const solid of furnitureSolids(item)) builder.prism("furniture", solid.material, solid.polygon, solid.base, solid.top);
   for (const wall of level.walls) {
     const a = vertices.get(wall.start)!;
     const b = vertices.get(wall.end)!;

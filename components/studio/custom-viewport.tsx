@@ -197,8 +197,14 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
       previousView = view.mode;
       redraw();
       let triangles = 0;
-      building.traverse((object) => { if (object instanceof T.Mesh) triangles += object.geometry.getAttribute("position").count / 3; });
-      return { triangles, notes: [...new Set(notes)], width: extent.isEmpty() ? 0 : extent.max.x - extent.min.x };
+      const furniture = new T.Box3();
+      building.traverse((object) => {
+        if (!(object instanceof T.Mesh)) return;
+        triangles += object.geometry.getAttribute("position").count / 3;
+        if (object.name === "furniture") furniture.expandByObject(object);
+      });
+      const furnitureBounds = furniture.isEmpty() ? "" : [...furniture.min.toArray(), ...furniture.max.toArray()].map((value) => value.toFixed(3)).join(" ");
+      return { triangles, notes: [...new Set(notes)], width: extent.isEmpty() ? 0 : extent.max.x - extent.min.x, furnitureBounds };
     },
     fit,
     navigate(key: string) {
@@ -236,7 +242,7 @@ export default function CustomViewport({ design, mode, floor, spread, shadows, s
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<ReturnType<typeof viewport>>(null);
   const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
-  const [summary, setSummary] = useState<{ triangles: number; notes: string[]; width: number }>({ triangles: 0, notes: [], width: 0 });
+  const [summary, setSummary] = useState({ triangles: 0, notes: [] as string[], width: 0, furnitureBounds: "" });
   const [geometryError, setGeometryError] = useState("");
 
   useEffect(() => {
@@ -270,7 +276,7 @@ export default function CustomViewport({ design, mode, floor, spread, shadows, s
     {state === "ready" && <div id="studio-3d-controls" className="drafting-toolbar">
       <button type="button" onClick={() => live.current?.fit()}>Fit 3D model</button>
       <span>Drag to orbit · Right-drag to pan · Scroll to zoom · Arrow keys and +/− on the model</span>
-      <output aria-label="3D mesh triangle count" data-width={summary.width.toFixed(3)}>{summary.triangles} triangles</output>
+      <output aria-label="3D mesh triangle count" data-width={summary.width.toFixed(3)} data-furniture-bounds={summary.furnitureBounds}>{summary.triangles} triangles</output>
       {summary.notes.map((note) => <span role="status" key={note}>{note}</span>)}
     </div>}
   </div>;

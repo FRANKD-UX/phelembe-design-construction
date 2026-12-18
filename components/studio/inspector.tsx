@@ -109,11 +109,12 @@ export function Inspector({ level, materials, selections, select, change, remove
       <optgroup label="Rooms">{level.rooms.map(({ id, name }) => <option key={id} value={`room:${id}`}>{name}</option>)}</optgroup>
       <optgroup label="Walls">{level.walls.map((entry, index) => <option key={entry.id} value={`wall:${entry.id}`}>Wall {index + 1}</option>)}</optgroup>
       <optgroup label="Openings">{level.openings.map((entry, index) => <option key={entry.id} value={`opening:${entry.id}`}>{entry.type} {index + 1}</option>)}</optgroup>
+      <optgroup label="Furniture">{level.furniture.map((entry, index) => <option key={entry.id} value={`furniture:${entry.id}`}>{entry.catalogueId.replaceAll("-", " ")} {index + 1}</option>)}</optgroup>
       <optgroup label="Vertices">{level.vertices.map((entry, index) => <option key={entry.id} value={`vertex:${entry.id}`}>Corner {index + 1} ({entry.x}, {entry.y})</option>)}</optgroup>
     </select></label>
     {selections.length > 1 && <p>{selections.length} objects selected</p>}
     {form && <div key={JSON.stringify(room ? [room, roomPolygon(level, room.boundary)] : wall ? [wall, vertices.get(wall.start), vertices.get(wall.end)] : opening ?? vertex)}>{form}</div>}
     {form && selection && <button type="button" onClick={() => remove(selection)}>Delete {selection.kind}</button>}
-    {!form && <p>Select an object to edit its dimensions and finishes. Shift-select two walls to merge them.</p>}
+    {!form && selection?.kind !== "furniture" && <p>Select an object to edit its dimensions and finishes. Shift-select two walls to merge them.</p>}
   </div>;
 }

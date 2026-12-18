@@ -39,3 +39,9 @@ Baseline captures at 1440 × 1000 (`prefers-reduced-motion: reduce`): `/tmp/open
 - Pages Playwright: **32 passed** (1.1m). The browser test duplicates and renames a floor, connects a U-shaped stair, verifies the upper well and renders the hip roof in exploded 3D. Domain tests raycast through the generated slab opening for all three stair shapes, check the upper rise, and assert roof extents for flat, gable, shed and hip types.
 - The initial run identified a missing exact accessible label for the floor picker and timed out under host contention. After the label fix and removal of that timed-out run's local preview process, the complete suite passed.
 - Multi-storey capture: `/tmp/opencode/phelembe-v2/hs04-multi-storey.png`.
+
+## HS-05
+
+- ESLint, TypeScript, Pages build, export validation and `git diff --check` passed. Production dependency audit reported zero vulnerabilities.
+- Full Pages run passed 34 of 35 checks, including all regressions and a real drag/rotate/duplicate/delete workflow that verifies world-space 3D bounds. The sole failure assumed three solids for every item, incorrectly excluding the two-piece counter. The revised catalogue assertion checks finite, positive primitives and rotated bounds; all seven geometry tests then passed against the same export.
+- Furnished interior capture: `/tmp/opencode/phelembe-v2/hs05-furnished.png`.

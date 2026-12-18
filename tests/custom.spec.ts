@@ -184,3 +184,31 @@ test("a custom multi-storey house connects a staircase, an upper opening and a h
   await editor.getByLabel("Viewpoint").selectOption("Exploded");
   await expect(editor.getByLabel("3D mesh triangle count")).toHaveAttribute("data-width", "8.600");
 });
+
+test("furniture placement, rotation and dragging update the same 2D and 3D objects", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1050 });
+  const editor = await workspace(page);
+  await editor.getByRole("button", { name: "Draw room", exact: true }).click();
+  await editor.getByRole("button", { name: "Create room by coordinates" }).click();
+  await editor.getByRole("button", { name: "Split view" }).click();
+  await editor.getByRole("button", { name: "Furniture", exact: true }).click();
+  await editor.getByLabel("Furniture catalogue").selectOption({ label: "Dining chair" });
+  await editor.getByRole("button", { name: "Place furniture", exact: true }).click();
+  const chair = editor.locator('[data-furniture="dining-chair"]');
+  const mesh = editor.getByLabel("3D mesh triangle count");
+  await expect(chair).toHaveCount(1);
+  await expect(mesh).toHaveAttribute("data-furniture-bounds", "1.760 0.015 1.725 2.240 0.935 2.275");
+  await editor.getByLabel("Furniture rotation (°)").fill("90");
+  await editor.getByRole("button", { name: "Apply furniture properties" }).click();
+  await expect(chair).toHaveAttribute("data-rotation", "90");
+  await expect(mesh).toHaveAttribute("data-furniture-bounds", "1.725 0.015 1.760 2.275 0.935 2.240");
+  const plan = editor.getByRole("img", { name: "Interactive floor plan" });
+  await plan.scrollIntoViewIfNeeded();
+  await draw(page, plan, [2000, 2000], [3000, 2250]);
+  await expect(mesh).toHaveAttribute("data-furniture-bounds", "2.725 0.015 2.010 3.275 0.935 2.490");
+  await editor.getByRole("button", { name: "Duplicate furniture" }).click();
+  await expect(chair).toHaveCount(2);
+  await expect(editor.getByText("2 furniture items with placement warnings")).toBeVisible();
+  await editor.getByRole("button", { name: "Delete furniture" }).click();
+  await expect(chair).toHaveCount(1);
+});
