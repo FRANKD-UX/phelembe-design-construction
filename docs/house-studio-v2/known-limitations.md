@@ -1,6 +1,6 @@
 # Known limitations
 
-- HS-07 adds IndexedDB persistence, portable JSON, SVG, PNG, PDF and quotation. Projects are local to the current browser/origin and may be cleared by browser settings. No cross-device sync or automatic WhatsApp attachment. WebGL is required for 3D PNG; the PDF keeps its plans and schedule if 3D capture is unavailable.
+- Projects are local to the current browser/origin and may be cleared by browser settings. There is no cross-device sync or automatic WhatsApp attachment. WebGL is required for 3D PNG; the PDF keeps its plans and schedule if 3D capture is unavailable.
 - Exported PDF labels use built-in PDF fonts and are not a fully tagged accessibility document. Some Unicode glyphs may not display in PDF text; the SVG plan and JSON file preserve text. GLB is deferred.
 - Walkthrough models wall obstacles and floor/tread support; furniture collisions, jumping and animated door leaves are outside this version. It uses drag-to-look rather than pointer lock. Designs without a clear spawn on the selected level remain in orbit.
 - Furniture warnings use rectangular plan bounds and centre-line room boundaries, including for L-shaped sofas or elevated cabinets. They treat openings as clearance and do not test vertical stacking. Unknown catalogue IDs use the generic cabinet form. Resizing changes the prop proportions without representing a specific commercial product.
@@ -9,7 +9,9 @@
 - Roof previews support pitched surfaces for rectangular outlines. Irregular roofs fall back to a flat surface without overhang and report the fallback; arbitrary roof intersections are not solved.
 - Room resize scales its outline to the requested bounds. The room can reshape adjacent rooms through shared vertices; any invalid result is rejected. Duplicate room copies the outline, type and floor/ceiling finishes, offset east of the building. Opening and wall contents are not duplicated.
 - Multiple selection supports deletion and compatible wall merge. There is no general grouped transform. Apart from vertex handles, room resizing and wall endpoint editing use the numeric inspector.
-- Guided stairs in converted plans remain labeled spaces; the original has no stair geometry to convert. The decorative plinth and façade accents remain in the guided preview. Unguided wall joins and roofs are handled by the later procedural renderer.
+- Guides and exposed measurements are conceptual. Reported areas are gross centre-line areas and do not deduct stairwell voids. Plan labels use the room's bounding box centre and may need zooming on complex concave rooms. Flat slab fragments and joined wall batches are preview geometry, not watertight solids for CAD or engineering analysis.
+- Guided stairs in converted plans remain labeled spaces; the original has no stair geometry to convert. The decorative plinth and façade accents are specific to the guided preview.
 - Nested or overlapping named room polygons are unsupported. A proposed junction that would split an opening is rejected, so the opening is preserved rather than truncated.
-- Performance limits, supported roof and stair combinations and tested browser coverage must be recorded as those capabilities land.
-- Geometry checks will be conceptual drafting checks. They do not establish building-regulation compliance or structural suitability.
+- Verification uses Chromium and touch emulation. Browser memory and GPU behaviour can differ on physical phones and other engines; the eight-storey schema ceiling is not a cross-device performance guarantee.
+- Geometry checks are conceptual drafting checks. They do not establish building-regulation compliance or structural suitability.
+- Future candidates include arbitrary roof intersections and courtyards, finished stair assemblies, Unicode/tagged PDF output, GLB, and a manual assistive-technology and physical-device review. The supported model is architectural concept geometry, not a BIM handoff format.

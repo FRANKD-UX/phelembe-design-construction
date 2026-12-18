@@ -86,6 +86,6 @@ export function HouseStudio() {
       <a className="button whatsapp studio-quote" href={whatsapp(quoteMessage(config))}><WhatsApp /> Request a Studio Quote</a>
     </section>
   </div>}
-  {custom && <div hidden={!customActive}><CustomDesign key={custom.id} initial={custom} restore={restoreCustom} /></div>}
+  {custom && <div hidden={!customActive}><CustomDesign key={custom.id} initial={custom} restore={restoreCustom} active={customActive} /></div>}
   </>;
 }

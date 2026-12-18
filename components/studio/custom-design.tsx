@@ -46,7 +46,7 @@ const instructions: Record<Tool, string> = {
 const doorTypes: OpeningType[] = ["Single door", "Double door", "Sliding door", "Garage door"];
 const windowTypes: OpeningType[] = ["Window", "Wide window", "Full-height glazing"];
 
-export default function CustomDesign({ initial, restore }: { initial: BuildingDocument; restore: boolean }) {
+export default function CustomDesign({ initial, restore, active }: { initial: BuildingDocument; restore: boolean; active: boolean }) {
   const [history, setHistory] = useState(() => startHistory(initial));
   const [activeFloor, setActiveFloor] = useState(initial.levels[0].id);
   const [tool, setTool] = useState<Tool>("select");
@@ -318,7 +318,7 @@ export default function CustomDesign({ initial, restore }: { initial: BuildingDo
           onFurnitureMove={(id, position) => change("Furniture moved.", (current) => ({ ...current, furniture: current.furniture.map((item) => item.id === id ? { ...item, position } : item) }))}
           onVertex={(id, point) => { if (!samePoint(level.vertices.find((vertex) => vertex.id === id)!, point)) change("Shared vertex moved.", (current) => setVertices(current, new Map([[id, point]]))); }}
           onMeasure={(distance) => announce(`Measured distance: ${metres(distance).toFixed(2)} m.`)} />}
-        {display !== "plan" && <CustomViewport design={document} mode={camera} floor={level.id} spread={spread} shadows={shadows} stairs={stairs} captureRef={captureRef} />}
+        {active && display !== "plan" && <CustomViewport design={document} mode={camera} floor={level.id} spread={spread} shadows={shadows} stairs={stairs} captureRef={captureRef} />}
         </div>
         {display !== "3d" && <p id="drafting-instructions">{instructions[tool]}</p>}
         {display !== "3d" && draft.length > 0 && <div className="drafting-toolbar">

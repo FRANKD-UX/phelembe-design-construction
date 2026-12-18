@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type PointerEvent } from "react";
+import { memo, useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { rectangle, snapPoint, type Selection } from "../../lib/studio/commands";
 import { metres, type Level, type Point } from "../../lib/studio/document";
 import { bounds, interpolate, length, projection, roomSchedule, vertexMap } from "../../lib/studio/planar";
@@ -28,18 +28,21 @@ export function StairDrawing({ level, stairs }: { level: string; stairs: StairCo
   </g>);
 }
 
-export function PlanDrawing({ level, selections = [], labelSize = 200, loose = [], furnitureAlerts = [], showDimensions = true, handles = false }: {
-  level: Level; selections?: Selection[]; labelSize?: number; loose?: string[]; furnitureAlerts?: string[]; showDimensions?: boolean; handles?: boolean;
+export const PlanDrawing = memo(function PlanDrawing({ level, selections = [], labelSize = 200, loose = [], furnitureAlerts = [], showDimensions = true, handles = false, interactive = false }: {
+  level: Level; selections?: Selection[]; labelSize?: number; loose?: string[]; furnitureAlerts?: string[]; showDimensions?: boolean; handles?: boolean; interactive?: boolean;
 }) {
   const vertices = vertexMap(level);
   const selected = (kind: Selection["kind"], id: string) => selections.some((item) => item.kind === kind && item.id === id);
   return <>
-    {roomSchedule(level).map((room) => <g key={room.id} data-room={room.name} data-entity={room.id} data-kind="room">
-      <polygon points={points(room.polygon)} fill={selected("room", room.id) ? "#e6c6ba" : "#eee1d2"} fillOpacity=".86" />
-      <text x={room.bounds.x + room.bounds.width / 2} y={room.bounds.y + room.bounds.height / 2} fill="#483729" textAnchor="middle" pointerEvents="none" fontSize={labelSize}>
-        <tspan>{room.name}</tspan><tspan x={room.bounds.x + room.bounds.width / 2} dy={labelSize * 1.25}>{room.area.toFixed(1)} m²</tspan>
-      </text>
-    </g>)}
+    {roomSchedule(level).map((room) => {
+      const size = Math.min(labelSize, room.bounds.width / Math.max(5, room.name.length * .58));
+      return <g key={room.id} data-room={room.name} data-entity={room.id} data-kind="room">
+        <polygon points={points(room.polygon)} fill={selected("room", room.id) ? "#e6c6ba" : "#eee1d2"} fillOpacity=".86" />
+        <text x={room.bounds.x + room.bounds.width / 2} y={room.bounds.y + room.bounds.height / 2} fill="#483729" textAnchor="middle" pointerEvents="none" fontSize={size}>
+          <tspan>{room.name}</tspan><tspan x={room.bounds.x + room.bounds.width / 2} dy={size * 1.25}>{room.area.toFixed(1)} m²</tspan>
+        </text>
+      </g>;
+    })}
     {level.walls.map((wall) => {
       const a = vertices.get(wall.start)!;
       const b = vertices.get(wall.end)!;
@@ -49,7 +52,7 @@ export function PlanDrawing({ level, selections = [], labelSize = 200, loose = [
       return <g key={wall.id} data-entity={wall.id} data-kind="wall" data-wall={wall.id}>
         <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={wall.thickness} />
         {loose.includes(wall.id) && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#ad6e4d" strokeWidth="2" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />}
-        {handles && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth="17" vectorEffect="non-scaling-stroke" />}
+        {interactive && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth="17" vectorEffect="non-scaling-stroke" />}
         {showDimensions && <text x={center.x} y={center.y - wall.thickness / 2 - 65} textAnchor="middle" fill={color} fontSize={labelSize * .8} pointerEvents="none"
           paintOrder="stroke" stroke="#fbf7f1" strokeWidth={labelSize / 5}>{metres(run).toFixed(2)} m</text>}
         {level.openings.filter((opening) => opening.wall === wall.id).map((opening) => {
@@ -64,7 +67,7 @@ export function PlanDrawing({ level, selections = [], labelSize = 200, loose = [
             <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={selected("opening", opening.id) ? "#d8a69a" : "#fbf7f1"} strokeWidth={wall.thickness + 1} />
             {isGlazed && <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={ink} strokeWidth="2" vectorEffect="non-scaling-stroke" />}
             {opening.swing !== "none" && <path d={`M ${hinge.x} ${hinge.y} L ${leaf.x} ${leaf.y} A ${opening.width} ${opening.width} 0 0 0 ${leap.x} ${leap.y}`} fill="none" stroke={ink} strokeWidth="1.2" vectorEffect="non-scaling-stroke" />}
-            {handles && <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="transparent" strokeWidth="19" vectorEffect="non-scaling-stroke" />}
+            {interactive && <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="transparent" strokeWidth="19" vectorEffect="non-scaling-stroke" />}
           </g>;
         })}
       </g>;
@@ -84,7 +87,7 @@ export function PlanDrawing({ level, selections = [], labelSize = 200, loose = [
     {handles && level.vertices.map((vertex) => <circle key={vertex.id} data-kind="vertex" data-entity={vertex.id}
       cx={vertex.x} cy={vertex.y} r={labelSize * .34} fill={selected("vertex", vertex.id) ? "#70191d" : "#fbf7f1"} stroke="#483729" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
   </>;
-}
+});
 
 type PlanProps = {
   level: Level; view: ViewBox; setView: (view: ViewBox) => void; tool: Tool; grid: number; snap: boolean; orthogonal: boolean;
@@ -107,6 +110,7 @@ export function PlanEditor(props: PlanProps) {
   const { level, view, setView, tool, grid, snap, orthogonal, draft, setDraft, selections, select, onShape, onVertex, onOpening, onRemove, onMeasure,
     loose, floors, stairs, onStairPosition, furnitureAlerts, onFurniturePosition, onFurnitureMove } = props;
   const gridId = useId();
+  const svgRef = useRef<SVGSVGElement>(null);
   const pointers = useRef(new Map<number, Point>());
   const active = useRef<Gesture | null>(null);
   const pinching = useRef<{ distance: number; focus: Point; view: ViewBox; midpoint: Point; units: number } | null>(null);
@@ -115,7 +119,32 @@ export function PlanEditor(props: PlanProps) {
   const [moveVertex, setMoveVertex] = useState<{ id: string; point: Point } | null>(null);
   const [moveFurniture, setMoveFurniture] = useState<{ id: string; point: Point } | null>(null);
   const [measure, setMeasure] = useState<Point[]>([]);
-  const labelSize = view.width * .015;
+  const [size, setSize] = useState({ width: 700, height: 430 });
+  const labelSize = 11 * Math.max(view.width / size.width, view.height / size.height);
+
+  useEffect(() => {
+    const canvas = svgRef.current;
+    if (!canvas) return;
+    const watcher = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setSize({ width, height });
+    });
+    watcher.observe(canvas);
+    return () => watcher.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const canvas = svgRef.current;
+    if (!canvas) return;
+    function wheel(event: WheelEvent) {
+      if (!(event.ctrlKey || event.altKey)) return;
+      event.preventDefault();
+      const svg = event.currentTarget as SVGSVGElement;
+      setView(zoomPlan(view, event.deltaY > 0 ? 1.16 : .86, drawingPoint(svg, { x: event.clientX, y: event.clientY })));
+    }
+    canvas.addEventListener("wheel", wheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", wheel);
+  }, [view, setView]);
 
   function position(event: PointerEvent<SVGSVGElement>, screen: Point, base?: Point) {
     const svg = event.currentTarget;
@@ -229,10 +258,9 @@ export function PlanEditor(props: PlanProps) {
   const preview = tool === "rectangle" && origin && hover ? rectangle(origin, hover) :
     tool === "wall" && origin && hover ? [origin, hover] : draft.length && hover ? [...draft, hover] : draft;
   const trail = tool === "measure" && !draft.length ? dragOrigin && hover ? [dragOrigin, hover] : measure : preview;
-  return <svg className="drafting-canvas" role="img" aria-label="Interactive floor plan" aria-describedby="drafting-instructions" tabIndex={0} data-tool={tool}
+  return <svg ref={svgRef} className="drafting-canvas" role="img" aria-label="Interactive floor plan" aria-describedby="drafting-instructions" tabIndex={0} data-tool={tool}
     viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} xmlns="http://www.w3.org/2000/svg"
-    onPointerDown={down} onPointerMove={move} onPointerUp={finish} onPointerCancel={(event) => finish(event, true)}
-    onWheel={(event) => { if (event.ctrlKey || event.altKey) setView(zoomPlan(view, event.deltaY > 0 ? 1.16 : .86, drawingPoint(event.currentTarget, { x: event.clientX, y: event.clientY }))); }}>
+    onPointerDown={down} onPointerMove={move} onPointerUp={finish} onPointerCancel={(event) => finish(event, true)}>
     <defs><pattern id={gridId} width={grid} height={grid} patternUnits="userSpaceOnUse"><path d={`M ${grid} 0 H 0 V ${grid}`} fill="none" stroke="#ddcfc1" strokeWidth="1" vectorEffect="non-scaling-stroke" /></pattern></defs>
     <rect x={view.x} y={view.y} width={view.width} height={view.height} fill="#fbf7f1" />
     {grid > 0 && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${gridId})`} />}
@@ -246,7 +274,7 @@ export function PlanEditor(props: PlanProps) {
         })}
       </g>;
     })}
-    <PlanDrawing level={level} selections={selections} labelSize={labelSize} loose={loose} furnitureAlerts={furnitureAlerts} handles={tool === "select" || tool === "delete"} />
+    <PlanDrawing level={level} selections={selections} labelSize={labelSize} loose={loose} furnitureAlerts={furnitureAlerts} handles={tool === "select" || tool === "delete"} interactive />
     {moveFurniture && level.furniture.filter(({ id }) => id === moveFurniture.id).map((item) => <polygon key={item.id}
       points={points(furnitureFootprint({ ...item, position: moveFurniture.point }))} fill="#dab6a6" fillOpacity=".5" stroke="#70191d"
       strokeWidth="2" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" pointerEvents="none" />)}

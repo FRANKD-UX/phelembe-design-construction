@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -21,7 +21,11 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
   const context = canvas.getContext("webgl2", { antialias: true, alpha: false });
   if (!context) return null;
   const renderer = new T.WebGLRenderer({ canvas, context, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, navigator.hardwareConcurrency <= 4 ? 1.25 : 1.6));
+  const idleDpr = Math.min(window.devicePixelRatio, navigator.hardwareConcurrency <= 4 ? 1.25 : 1.6);
+  const debugRenderer = context.getExtension("WEBGL_debug_renderer_info");
+  const softwareRenderer = debugRenderer && /swiftshader|llvmpipe|software raster/i.test(String(context.getParameter(debugRenderer.UNMASKED_RENDERER_WEBGL)));
+  const orbitDpr = Math.min(idleDpr, softwareRenderer ? .58 : .8);
+  renderer.setPixelRatio(idleDpr);
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
   const building = new T.Group();
@@ -49,13 +53,20 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
   let previousView: ViewMode | undefined;
   let extent = new T.Box3();
   let frame = 0;
+  let renders = 0;
   let walking = false;
+  let interacting = false;
+  let wantsShadows = false;
   let orthoHeight = 5;
   let layout = { width: 1, height: 1 };
   const cutting = new T.Plane(new T.Vector3(0, -1, 0), 1.4);
 
   function redraw() {
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; renderer.render(scene, camera); });
+    if (!frame) frame = requestAnimationFrame(() => {
+      frame = 0;
+      renderer.render(scene, camera);
+      canvas.dataset.renderCount = String(++renders);
+    });
   }
   function projection() {
     const aspect = layout.width / layout.height;
@@ -80,8 +91,24 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
     if (first && previousView) fit();
     else redraw();
   });
+  function lowerQuality() {
+    if (interacting) return;
+    interacting = true;
+    renderer.setPixelRatio(orbitDpr);
+    renderer.shadowMap.enabled = false;
+    redraw();
+  }
+  function restoreQuality() {
+    if (!interacting) return;
+    interacting = false;
+    renderer.setPixelRatio(idleDpr);
+    renderer.shadowMap.enabled = wantsShadows;
+    redraw();
+  }
   resize.observe(canvas);
   controls.addEventListener("change", redraw);
+  controls.addEventListener("start", lowerQuality);
+  controls.addEventListener("end", restoreQuality);
   canvas.addEventListener("webglcontextlost", onLost);
 
   function release(group: T.Group) {
@@ -93,7 +120,8 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
     for (const part of parts) {
       const geometry = new T.BufferGeometry();
       geometry.setAttribute("position", new T.Float32BufferAttribute(part.positions, 3));
-      geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+      geometry.computeVertexNormals(); geometry.computeBoundingBox();
+      geometry.boundingSphere = geometry.boundingBox!.getBoundingSphere(new T.Sphere());
       const material = materials.get(part.material) ?? materials.get("paint")!;
       const mesh = new T.Mesh(geometry, material);
       mesh.name = part.part;
@@ -125,6 +153,7 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
 
   return {
     update(document: BuildingDocument, view: View, stairs: StairConnection[]) {
+      const started = performance.now();
       if (palette !== document.materials) {
         for (const { group } of [...levels.values(), ...roofs.values()]) release(group);
         levels.clear(); roofs.clear();
@@ -202,7 +231,8 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
         sun.shadow.camera.far = radius * 5;
         sun.shadow.camera.updateProjectionMatrix();
       }
-      renderer.shadowMap.enabled = view.shadows;
+      wantsShadows = view.shadows;
+      renderer.shadowMap.enabled = wantsShadows && !interacting;
       sun.castShadow = view.shadows;
       if (!walking && (previousView !== view.mode || (firstGeometry && !extent.isEmpty()))) fit(view.mode);
       previousView = view.mode;
@@ -215,7 +245,7 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
         if (object.name === "furniture") furniture.expandByObject(object);
       });
       const furnitureBounds = furniture.isEmpty() ? "" : [...furniture.min.toArray(), ...furniture.max.toArray()].map((value) => value.toFixed(3)).join(" ");
-      return { triangles, notes: [...new Set(notes)], width: extent.isEmpty() ? 0 : extent.max.x - extent.min.x, furnitureBounds };
+      return { triangles, notes: [...new Set(notes)], width: extent.isEmpty() ? 0 : extent.max.x - extent.min.x, furnitureBounds, updateMs: performance.now() - started };
     },
     fit,
     size,
@@ -227,6 +257,7 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
     },
     walk(pose: WalkPose, yaw: number, pitch: number, eye: number) {
       walking = true;
+      restoreQuality();
       controls.enabled = false;
       camera = perspective;
       perspective.zoom = 1;
@@ -274,11 +305,14 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
     dispose(releaseContext = false) {
       if (frame) cancelAnimationFrame(frame);
       resize.disconnect(); controls.dispose();
+      controls.removeEventListener("start", lowerQuality);
+      controls.removeEventListener("end", restoreQuality);
       canvas.removeEventListener("webglcontextlost", onLost);
       for (const { group } of [...levels.values(), ...roofs.values()]) release(group);
       materials.forEach((material) => material.dispose());
       renderer.dispose();
       if (releaseContext) renderer.forceContextLoss();
+      else queueMicrotask(() => { if (!canvas.isConnected) renderer.forceContextLoss(); });
     },
   };
 }
@@ -302,7 +336,7 @@ export default function CustomViewport({ design, mode, floor, spread, shadows, s
   const live = useRef<ReturnType<typeof viewport>>(null);
   const walkButton = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
-  const [summary, setSummary] = useState({ triangles: 0, notes: [] as string[], width: 0, furnitureBounds: "" });
+  const [summary, setSummary] = useState({ triangles: 0, notes: [] as string[], width: 0, furnitureBounds: "", updateMs: 0 });
   const [geometryError, setGeometryError] = useState("");
   const [walking, setWalking] = useState(false);
   const [walkNotice, setWalkNotice] = useState("");
@@ -324,7 +358,7 @@ export default function CustomViewport({ design, mode, floor, spread, shadows, s
     return () => { controller?.dispose(); live.current = null; };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (state !== "ready" || !live.current) return;
     try {
       const result = live.current.update(design, { mode: walking ? "Exterior" : mode, floor, spread, shadows }, stairs);
@@ -343,7 +377,10 @@ export default function CustomViewport({ design, mode, floor, spread, shadows, s
   return <div className="drafting-3d">
     <div className="drafting-3d-scene">
       <canvas ref={canvas} aria-label={walking ? "First-person walkthrough" : "Custom 3D building model"} aria-describedby={walking ? "walk-help" : "studio-3d-controls"} tabIndex={state === "ready" ? 0 : -1}
-        hidden={state === "unavailable"} onKeyDown={(event) => { if (!walking && live.current?.navigate(event.key) !== false) { event.preventDefault(); event.stopPropagation(); } }} />
+        hidden={state === "unavailable"} onKeyDown={(event) => {
+          if (walking) event.stopPropagation();
+          else if (live.current?.navigate(event.key) !== false) { event.preventDefault(); event.stopPropagation(); }
+        }} />
       {state === "loading" && <p role="status">Preparing 3D preview…</p>}
       {state === "unavailable" && <p role="status">3D preview needs WebGL 2. Your plan and project files are still available.</p>}
       {state === "ready" && !summary.triangles && !geometryError && <p role="status">Draw a wall or room to see it in 3D.</p>}
@@ -356,7 +393,7 @@ export default function CustomViewport({ design, mode, floor, spread, shadows, s
         else { setWalkNotice(""); setWalking(true); }
       }}>{walking ? "Exit walkthrough" : "Enter walkthrough"}</button>
       {!walking && <span>Drag to orbit · Right-drag to pan · Scroll to zoom · Arrow keys and +/− on the model</span>}
-      <output aria-label="3D mesh triangle count" data-width={summary.width.toFixed(3)} data-furniture-bounds={summary.furnitureBounds}>{summary.triangles} triangles</output>
+      <output aria-label="3D mesh triangle count" data-width={summary.width.toFixed(3)} data-furniture-bounds={summary.furnitureBounds} data-mesh-ms={summary.updateMs.toFixed(2)}>{summary.triangles} triangles</output>
       {summary.notes.map((note) => <span role="status" key={note}>{note}</span>)}
     </div>}
     {walkNotice && <p className="drafting-message" role="status">{walkNotice}</p>}

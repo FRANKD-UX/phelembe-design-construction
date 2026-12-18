@@ -1,8 +1,9 @@
-import type { BuildingDocument } from "./document";
+import type { BuildingDocument, Level } from "./document";
 import { bounds, vertexMap } from "./planar";
 import { validateDocument } from "./validation";
 
 export type LocalProject = { id: string; design: BuildingDocument; preview: string };
+const thumbnails = new WeakMap<Level, string>();
 
 function result<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -32,6 +33,8 @@ export async function openProjectDatabase() {
 function thumbnail(design: BuildingDocument) {
   const floor = design.levels.reduce((a, b) => a.elevation < b.elevation ? a : b);
   if (!floor.walls.length) return "";
+  const cached = thumbnails.get(floor);
+  if (cached) return cached;
   const image = document.createElement("canvas");
   image.width = 160; image.height = 100;
   const sheet = image.getContext("2d");
@@ -53,7 +56,9 @@ function thumbnail(design: BuildingDocument) {
     sheet.lineTo(left + (end.x - box.x) * scale, top + (end.y - box.y) * scale);
   }
   sheet.stroke();
-  return image.toDataURL("image/png");
+  const preview = image.toDataURL("image/png");
+  thumbnails.set(floor, preview);
+  return preview;
 }
 
 export async function saveLocalProject(db: IDBDatabase, design: BuildingDocument, active = true) {

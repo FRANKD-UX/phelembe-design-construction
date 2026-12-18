@@ -10,4 +10,6 @@
 | HS-05 — Furniture | Passed | 34 procedural objects; editable, synchronized geometry and placement warnings. |
 | HS-06 — Walkthrough | Passed | Walk through doors, collide with walls and reach an upper slab; 39 passing checks. |
 | HS-07 — Local library and export | Passed | IndexedDB restore, exact JSON round trip, SVG/PNG/PDF and reviewable quotation; 44 passing checks. |
-| HS-08 — Release verification | Pending | Automated scenarios, visual, accessibility, performance and Pages checks. |
+| HS-08 — Release verification | Passed | 49 checks with the representative profile enabled; touch, direct Pages reload, visual comparison and dependency audit. |
+
+The feature branch is ready for local visual review. The existing manual deployment workflow remains unchanged and awaits Frank's approval.
