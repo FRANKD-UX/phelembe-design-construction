@@ -1,0 +1,272 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import * as T from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { metres, type BuildingDocument, type Level, type Roof } from "../../lib/studio/document";
+import { levelMesh, roofMesh, type MeshPart } from "../../lib/studio/mesh";
+
+export const viewModes = ["Exterior", "Dollhouse", "Roof hidden", "Cutaway", "Top", "Front", "Rear", "Left", "Right", "Exploded"] as const;
+export type ViewMode = typeof viewModes[number];
+type View = { mode: ViewMode; floor: string; spread: number; shadows: boolean };
+type CachedLevel = { level: Level; foundation: boolean; group: T.Group };
+type CachedRoof = { roof: Roof; level: Level; group: T.Group; note?: string };
+
+function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
+  const context = canvas.getContext("webgl2", { antialias: true, alpha: false });
+  if (!context) return null;
+  const renderer = new T.WebGLRenderer({ canvas, context, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, navigator.hardwareConcurrency <= 4 ? 1.25 : 1.6));
+  renderer.shadowMap.type = T.PCFShadowMap;
+  const scene = new T.Scene();
+  const building = new T.Group();
+  scene.add(building);
+  const perspective = new T.PerspectiveCamera(41, 1, .02, 900);
+  const orthographic = new T.OrthographicCamera(-5, 5, 5, -5, .02, 900);
+  let camera: T.PerspectiveCamera | T.OrthographicCamera = perspective;
+  const controls = new OrbitControls(camera, canvas);
+  controls.minDistance = .3;
+  controls.maxDistance = 700;
+  controls.maxPolarAngle = Math.PI * .98;
+  controls.enableDamping = false;
+  const daylight = new T.HemisphereLight("#fff4e5", "#8d7860", 2.3);
+  const sun = new T.DirectionalLight("#fff0d8", 2.8);
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.bias = -.0007;
+  const fill = new T.PointLight("#ffd6b0", 16, 25);
+  scene.add(daylight, sun, sun.target, fill);
+  const materials = new Map<string, T.MeshStandardMaterial>();
+  const levels = new Map<string, CachedLevel>();
+  const roofs = new Map<string, CachedRoof>();
+  let palette: BuildingDocument["materials"] | null = null;
+  let previousView: ViewMode | undefined;
+  let extent = new T.Box3();
+  let frame = 0;
+  let orthoHeight = 5;
+  let layout = { width: 1, height: 1 };
+  const cutting = new T.Plane(new T.Vector3(0, -1, 0), 1.4);
+
+  function redraw() {
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; renderer.render(scene, camera); });
+  }
+  function projection() {
+    const aspect = layout.width / layout.height;
+    perspective.aspect = aspect;
+    perspective.updateProjectionMatrix();
+    orthographic.top = orthoHeight;
+    orthographic.bottom = -orthoHeight;
+    orthographic.left = -orthoHeight * aspect;
+    orthographic.right = orthoHeight * aspect;
+    orthographic.updateProjectionMatrix();
+  }
+  const resize = new ResizeObserver(() => {
+    const { clientWidth: width, clientHeight: height } = canvas;
+    if (!width || !height) return;
+    const first = layout.width === 1;
+    layout = { width, height };
+    renderer.setSize(width, height, false);
+    if (first && previousView) fit();
+    else { projection(); redraw(); }
+  });
+  resize.observe(canvas);
+  controls.addEventListener("change", redraw);
+  canvas.addEventListener("webglcontextlost", onLost);
+
+  function release(group: T.Group) {
+    group.traverse((object) => { if (object instanceof T.Mesh) object.geometry.dispose(); });
+    group.removeFromParent();
+  }
+  function groupOf(parts: MeshPart[]) {
+    const group = new T.Group();
+    for (const part of parts) {
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute("position", new T.Float32BufferAttribute(part.positions, 3));
+      geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+      const material = materials.get(part.material) ?? materials.get("paint")!;
+      const mesh = new T.Mesh(geometry, material);
+      mesh.name = part.part;
+      mesh.castShadow = part.material !== "glass";
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    return group;
+  }
+
+  function fit(mode = previousView ?? "Exterior") {
+    const sphere = extent.isEmpty() ? new T.Sphere(new T.Vector3(2, 1.3, 2), 4) : extent.getBoundingSphere(new T.Sphere());
+    const axis = {
+      Top: [0, 1, 0.00001], Front: [0, 0, 1], Rear: [0, 0, -1], Left: [-1, 0, 0], Right: [1, 0, 0],
+    }[mode as "Top" | "Front" | "Rear" | "Left" | "Right"];
+    camera = axis ? orthographic : perspective;
+    controls.object = camera;
+    controls.enableRotate = !axis;
+    camera.zoom = 1;
+    const direction = axis ? new T.Vector3(...axis as [number, number, number]) : mode === "Dollhouse" ? new T.Vector3(.75, 1.2, 1) : new T.Vector3(.85, .65, 1.25);
+    const aspect = layout.width / layout.height;
+    const halfAngle = Math.min(T.MathUtils.degToRad(perspective.fov / 2), Math.atan(Math.tan(T.MathUtils.degToRad(perspective.fov / 2)) * aspect));
+    const distance = Math.min(650, Math.max(3, sphere.radius / Math.sin(halfAngle) * 1.12));
+    orthoHeight = Math.max(1, sphere.radius * 1.08 / Math.min(aspect, 1));
+    controls.target.copy(sphere.center);
+    camera.position.copy(sphere.center).addScaledVector(direction.normalize(), axis ? Math.max(5, sphere.radius * 2) : distance);
+    projection(); controls.update(); redraw();
+  }
+
+  return {
+    update(document: BuildingDocument, view: View) {
+      if (palette !== document.materials) {
+        for (const { group } of [...levels.values(), ...roofs.values()]) release(group);
+        levels.clear(); roofs.clear();
+        materials.forEach((material) => material.dispose()); materials.clear();
+        for (const { id, color, finish } of document.materials) materials.set(id, new T.MeshStandardMaterial({ color,
+          roughness: finish === "matte" ? .82 : .35, metalness: finish === "metal" ? .42 : 0,
+          transparent: finish === "glass", opacity: finish === "glass" ? .43 : 1, depthWrite: finish !== "glass",
+        }));
+        if (!materials.has("paint")) materials.set("paint", new T.MeshStandardMaterial({ color: "#d9c4ad" }));
+        palette = document.materials;
+      }
+      const sorted = [...document.levels].sort((a, b) => a.elevation - b.elevation);
+      const ids = new Set(sorted.map(({ id }) => id));
+      const roofIds = new Set(document.roofs.map(({ id }) => id));
+      for (const [id, { group }] of levels) if (!ids.has(id)) { release(group); levels.delete(id); }
+      for (const [id, { group }] of roofs) if (!roofIds.has(id)) { release(group); roofs.delete(id); }
+      const explosion = view.mode === "Exploded" ? view.spread : 0;
+      const cuttingFloor = sorted.find(({ id }) => id === view.floor) ?? sorted[0];
+      for (const [index, level] of sorted.entries()) {
+        const cached = levels.get(level.id);
+        const foundation = index === 0;
+        const group = cached?.level === level && cached.foundation === foundation ? cached.group : groupOf(levelMesh(level, foundation));
+        if (cached?.group !== group) {
+          if (cached) release(cached.group);
+          levels.set(level.id, { level, group, foundation }); building.add(group);
+        }
+        group.position.y = metres(level.elevation) + index * 2 * explosion;
+        group.visible = view.mode !== "Dollhouse" || level.elevation <= cuttingFloor.elevation;
+        for (const part of group.children) {
+          part.position.y = part.name === "foundation" ? -explosion : part.name === "walls" || part.name === "ceiling" ? explosion : 0;
+          part.visible = part.name !== "ceiling" || !["Dollhouse", "Cutaway", "Roof hidden", "Top"].includes(view.mode);
+        }
+      }
+      const notes: string[] = [];
+      for (const roof of document.roofs) {
+        const index = sorted.findIndex(({ id }) => id === roof.level);
+        const level = sorted[index];
+        if (!level) continue;
+        let cached = roofs.get(roof.id);
+        if (!cached || cached.level !== level || cached.roof !== roof) {
+          const { parts, note } = roofMesh(level, roof);
+          const group = groupOf(parts);
+          if (cached) release(cached.group);
+          cached = { roof, level, group, note };
+          roofs.set(roof.id, cached); building.add(group);
+        }
+        if (cached.note) notes.push(cached.note);
+        cached.group.position.y = metres(level.elevation) + (index * 2 + 2) * explosion;
+        cached.group.visible = !["Dollhouse", "Cutaway", "Roof hidden", "Top"].includes(view.mode);
+        for (const part of cached.group.children) part.position.y = part.name === "roof covering" ? explosion : 0;
+      }
+      cutting.constant = metres(cuttingFloor.elevation) + 1.45;
+      renderer.clippingPlanes = view.mode === "Cutaway" ? [cutting] : [];
+      const firstGeometry = extent.isEmpty();
+      extent = new T.Box3().setFromObject(building);
+      const { lighting } = document.settings;
+      scene.background = new T.Color(lighting === "Night" ? "#2d2730" : lighting === "Evening" ? "#dfbeb0" : "#eee2d5");
+      daylight.intensity = lighting === "Night" ? .9 : lighting === "Evening" ? 1.5 : 2.2;
+      sun.intensity = lighting === "Night" ? .28 : lighting === "Evening" ? 1.8 : 2.65;
+      sun.color.set(lighting === "Evening" ? "#f8b288" : "#fff0d8");
+      const center = extent.isEmpty() ? new T.Vector3() : extent.getCenter(new T.Vector3());
+      fill.visible = lighting === "Night";
+      fill.position.copy(center).add(new T.Vector3(0, 1, 0));
+      sun.target.position.copy(center);
+      sun.position.copy(center).add(new T.Vector3(-10, lighting === "Evening" ? 8 : 18, 12));
+      if (view.shadows && !extent.isEmpty()) {
+        const radius = Math.max(5, extent.getBoundingSphere(new T.Sphere()).radius * 1.1);
+        sun.position.copy(center).add(new T.Vector3(-1, lighting === "Evening" ? .8 : 1.8, 1.2).multiplyScalar(radius));
+        sun.shadow.camera.left = sun.shadow.camera.bottom = -radius;
+        sun.shadow.camera.right = sun.shadow.camera.top = radius;
+        sun.shadow.camera.far = radius * 5;
+        sun.shadow.camera.updateProjectionMatrix();
+      }
+      renderer.shadowMap.enabled = view.shadows;
+      sun.castShadow = view.shadows;
+      if (previousView !== view.mode || (firstGeometry && !extent.isEmpty())) fit(view.mode);
+      previousView = view.mode;
+      redraw();
+      let triangles = 0;
+      building.traverse((object) => { if (object instanceof T.Mesh) triangles += object.geometry.getAttribute("position").count / 3; });
+      return { triangles, notes: [...new Set(notes)], width: extent.isEmpty() ? 0 : extent.max.x - extent.min.x };
+    },
+    fit,
+    navigate(key: string) {
+      if (key === "Home") return fit();
+      if (["+", "=", "-"].includes(key)) {
+        const scale = key === "-" ? 1.18 : .85;
+        if (camera === orthographic) { camera.zoom = T.MathUtils.clamp(camera.zoom / scale, .15, 20); camera.updateProjectionMatrix(); }
+        else camera.position.sub(controls.target).multiplyScalar(scale).add(controls.target);
+      } else if (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") {
+        if (camera === orthographic) {
+          const step = orthoHeight / camera.zoom / 7;
+          const pan = new T.Vector3(key === "ArrowLeft" ? -step : key === "ArrowRight" ? step : 0, key === "ArrowUp" ? step : key === "ArrowDown" ? -step : 0, 0).applyQuaternion(camera.quaternion);
+          camera.position.add(pan); controls.target.add(pan);
+        } else {
+          const orbit = new T.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+          orbit.theta += key === "ArrowLeft" ? -.16 : key === "ArrowRight" ? .16 : 0;
+          orbit.phi += key === "ArrowUp" ? -.16 : key === "ArrowDown" ? .16 : 0;
+          camera.position.copy(controls.target).add(new T.Vector3().setFromSpherical(orbit.makeSafe()));
+        }
+      } else return false;
+      controls.update(); redraw(); return true;
+    },
+    dispose() {
+      if (frame) cancelAnimationFrame(frame);
+      resize.disconnect(); controls.dispose();
+      canvas.removeEventListener("webglcontextlost", onLost);
+      for (const { group } of [...levels.values(), ...roofs.values()]) release(group);
+      materials.forEach((material) => material.dispose());
+      renderer.dispose();
+    },
+  };
+}
+
+export default function CustomViewport({ design, mode, floor, spread, shadows }: { design: BuildingDocument } & View) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const live = useRef<ReturnType<typeof viewport>>(null);
+  const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [summary, setSummary] = useState<{ triangles: number; notes: string[]; width: number }>({ triangles: 0, notes: [], width: 0 });
+  const [geometryError, setGeometryError] = useState("");
+
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    let controller: ReturnType<typeof viewport> = null;
+    try { controller = viewport(element, () => setState("unavailable")); } catch { /* preserve the working SVG workspace */ }
+    live.current = controller;
+    setState(controller ? "ready" : "unavailable");
+    return () => { controller?.dispose(); live.current = null; };
+  }, []);
+
+  useEffect(() => {
+    if (state !== "ready" || !live.current) return;
+    try {
+      const result = live.current.update(design, { mode, floor, spread, shadows });
+      setSummary(result);
+      setGeometryError("");
+    } catch (error) { setGeometryError(error instanceof Error ? error.message : "The model can't currently be displayed."); }
+  }, [state, design, mode, floor, spread, shadows]);
+
+  return <div className="drafting-3d">
+    <div className="drafting-3d-scene">
+      <canvas ref={canvas} aria-label="Custom 3D building model" aria-describedby="studio-3d-controls" tabIndex={state === "ready" ? 0 : -1}
+        hidden={state === "unavailable"} onKeyDown={(event) => { if (live.current?.navigate(event.key) !== false) { event.preventDefault(); event.stopPropagation(); } }} />
+      {state === "loading" && <p role="status">Preparing 3D preview…</p>}
+      {state === "unavailable" && <p role="status">3D preview needs WebGL 2. Your plan and project files are still available.</p>}
+      {state === "ready" && !summary.triangles && !geometryError && <p role="status">Draw a wall or room to see it in 3D.</p>}
+      {geometryError && <p role="alert">{geometryError}</p>}
+    </div>
+    {state === "ready" && <div id="studio-3d-controls" className="drafting-toolbar">
+      <button type="button" onClick={() => live.current?.fit()}>Fit 3D model</button>
+      <span>Drag to orbit · Right-drag to pan · Scroll to zoom · Arrow keys and +/− on the model</span>
+      <output aria-label="3D mesh triangle count" data-width={summary.width.toFixed(3)}>{summary.triangles} triangles</output>
+      {summary.notes.map((note) => <span role="status" key={note}>{note}</span>)}
+    </div>}
+  </div>;
+}

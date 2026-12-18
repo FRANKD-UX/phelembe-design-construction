@@ -26,3 +26,9 @@ Baseline captures at 1440 × 1000 (`prefers-reduced-motion: reduce`): `/tmp/open
 - ESLint, TypeScript, Pages build, original route/asset export validation, and `git diff --check` passed.
 - Pages Playwright: **24 passed** (48.4s). New checks draft a room with a real pointer drag, add an adjoining room numerically, verify a single shared wall, resize by exact dimensions, place a door and window, reject an overlapping opening, undo/redo, and move a shared vertex in an L-shaped plan. Responsive checks exercise expanded and normal layouts plus numeric room creation at 320, 375, 768, 1024, 1440 and 1920 px.
 - Desktop and mobile template captures: `/tmp/opencode/phelembe-v2/hs02-custom-1440.png` and `/tmp/opencode/phelembe-v2/hs02-custom-375.png`.
+
+## HS-03
+
+- ESLint, TypeScript, Pages build, export validation and `git diff --check` passed. `npm audit --omit=dev --audit-level=high` reported zero vulnerabilities at the time of the check.
+- Pages Playwright: **29 passed** (1m). Domain assertions cover concave winding, area, bounds, finite output, deterministic joins, and through-wall ray tests distinguishing solid structure from window/door openings. Browser assertions cover live 3D width and triangle changes, undo, roof/exploded view and JSON download with WebGL disabled.
+- Split and exploded viewport captures: `/tmp/opencode/phelembe-v2/hs03-split.png` and `/tmp/opencode/phelembe-v2/hs03-exploded.png`.

@@ -5,7 +5,7 @@
 | HS-00 — Architecture audit | Passed | Verified clean `main` at `a2f69ad`; branched locally; documented audited contracts and baseline tests. |
 | HS-01 — Shared building model | Passed | Canonical plan, mesh and exploded projections; Quick-to-Custom transfer; 16 passing checks. |
 | HS-02 — Custom floor plan editor | Passed | Blank plan through rectangular and concave rooms, shared wall edits, wall-bound apertures and history; 24 passing checks. |
-| HS-03 — Procedural 3D | Pending | Mesh assertions and live editing. |
+| HS-03 — Procedural 3D | Passed | Concave and aperture mesh assertions, exact live editing, exploded and WebGL fallback; 29 passing checks. |
 | HS-04 — Storeys, stairs and roofs | Pending | Connected floors and supported roofs. |
 | HS-05 — Furniture | Pending | Matching editable 2D/3D furniture. |
 | HS-06 — Walkthrough | Pending | Interior navigation and collision. |

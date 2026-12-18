@@ -115,3 +115,46 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("a custom mesh follows exact room geometry, aperture edits, undo and exploded view", async ({ page }) => {
+  const editor = await workspace(page);
+  await editor.getByRole("button", { name: "Draw room", exact: true }).click();
+  await editor.getByRole("button", { name: "Create room by coordinates" }).click();
+  await editor.getByRole("button", { name: "Split view" }).click();
+  const mesh = editor.getByLabel("3D mesh triangle count");
+  await expect(mesh).toHaveAttribute("data-width", "4.120");
+  const prior = await mesh.textContent();
+  await editor.getByRole("button", { name: "Add window", exact: true }).click();
+  await editor.getByLabel("Attach to wall").selectOption({ label: "Wall 1" });
+  await editor.getByRole("button", { name: "Place opening by offset" }).click();
+  await expect(mesh).not.toHaveText(prior!);
+  await editor.getByRole("button", { name: "Select", exact: true }).click();
+  await editor.getByLabel("Inspect object").selectOption({ label: "Room 1" });
+  await editor.getByLabel("Width (mm)", { exact: true }).fill("6500");
+  await editor.getByRole("button", { name: "Apply room properties" }).click();
+  await expect(mesh).toHaveAttribute("data-width", "6.620");
+  await editor.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(mesh).toHaveAttribute("data-width", "4.120");
+  await editor.getByRole("button", { name: "Add flat roof" }).click();
+  await editor.getByLabel("Viewpoint").selectOption("Exploded");
+  await expect(editor.getByLabel("Layer spacing")).toBeVisible();
+  await expect(mesh).toHaveAttribute("data-width", "4.600");
+});
+
+test("custom drafting and project export still work without WebGL", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: unknown) {
+      if (type.startsWith("webgl")) return null;
+      return Reflect.apply(original, this, [type, options]);
+    } as typeof original;
+  });
+  const editor = await workspace(page);
+  await editor.getByRole("button", { name: "Split view" }).click();
+  await expect(editor.getByText("3D preview needs WebGL 2.", { exact: false })).toBeVisible();
+  await editor.getByRole("button", { name: "Draw room", exact: true }).click();
+  await editor.getByRole("button", { name: "Create room by coordinates" }).click();
+  await expect(editor.locator("[data-room]")).toHaveCount(1);
+  const [download] = await Promise.all([page.waitForEvent("download"), editor.getByRole("button", { name: "Export project" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/\.phelembe\.json$/);
+});

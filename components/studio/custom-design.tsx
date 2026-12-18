@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
+import dynamic from "next/dynamic";
 import { DoorOpen, Hand, MousePointer2, PenTool, Ruler, Scan, Square, Trash2, Grid2X2, Minus, Plus, Waypoints } from "lucide-react";
 import { addOpening, deleteSelection, drawWall, levelDiagnostics, rectangle, setVertices, type Selection } from "../../lib/studio/commands";
 import { blankBuilding, date, editLevel, limits, makeId, metres, roomTypes, type BuildingDocument, type Level, type OpeningType, type Point, type RoomType } from "../../lib/studio/document";
@@ -12,7 +13,11 @@ import { parseDocument, serializeDocument } from "../../lib/studio/validation";
 import { initialConfig } from "../../lib/house";
 import { Inspector, Numeric } from "./inspector";
 import { fitPlan, PlanEditor, zoomPlan, type Tool } from "./plan-editor";
+import type { ViewMode } from "./custom-viewport";
 import styles from "./workspace.module.css";
+
+const CustomViewport = dynamic(() => import("./custom-viewport"), { ssr: false, loading: () => <p role="status">Opening 3D preview…</p> });
+const viewModes: ViewMode[] = ["Exterior", "Dollhouse", "Roof hidden", "Cutaway", "Top", "Front", "Rear", "Left", "Right", "Exploded"];
 
 export const disclaimer = "This design is a conceptual visualisation intended for planning and consultation. It is not a certified architectural drawing, structural engineering design, or approved construction plan. Professional assessment and applicable approvals are required before construction.";
 const tools = [
@@ -52,6 +57,10 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
   const [snap, setSnap] = useState(true);
   const [orthogonal, setOrthogonal] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [display, setDisplay] = useState<"plan" | "3d" | "split">("plan");
+  const [camera, setCamera] = useState<ViewMode>("Exterior");
+  const [spread, setSpread] = useState(1.2);
+  const [shadows, setShadows] = useState(false);
   const [roomType, setRoomType] = useState<RoomType>("Custom room");
   const [wallType, setWallType] = useState<"interior" | "exterior">("exterior");
   const [door, setDoor] = useState<OpeningType>("Single door");
@@ -159,6 +168,7 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
   }
   const drawing = tool === "rectangle" || tool === "polygon" || tool === "wall";
   const placingOpening = tool === "door" || tool === "window";
+  const rooms = document.levels.flatMap((floor) => floor.rooms);
 
   return <section className={`${styles.workspace} ${expanded ? styles.expanded : ""}`} aria-label="Custom Design workspace" onKeyDown={shortcuts}>
     <div className="drafting-heading"><div><p>Custom Design</p><h2>{document.name}</h2></div>
@@ -179,7 +189,28 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
           <Icon size={16} aria-hidden="true" /> {label}</button>)}</div>
       </details>
       <div className="drafting-main">
-        <div className="drafting-toolbar" role="group" aria-label="Plan view controls">
+        <div className="drafting-toolbar" role="group" aria-label="Custom view">
+          <button aria-pressed={display === "plan"} onClick={() => setDisplay("plan")}>Plan</button>
+          <button aria-pressed={display === "3d"} onClick={() => setDisplay("3d")}>3D preview</button>
+          <button aria-pressed={display === "split"} onClick={() => setDisplay("split")}>Split view</button>
+          {document.levels.length > 1 && <label>Floor <select value={level.id} onChange={(event) => {
+            const next = document.levels.find(({ id }) => id === event.target.value)!;
+            setActiveFloor(next.id); setView(fitPlan(next)); setSelections([]); setDraft([]);
+          }}>{document.levels.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>}
+        </div>
+        {display !== "plan" && <div className="drafting-toolbar" role="group" aria-label="3D controls">
+          <label>Viewpoint <select value={camera} onChange={(event) => setCamera(event.target.value as ViewMode)}>{viewModes.map((mode) => <option key={mode}>{mode}</option>)}</select></label>
+          <label>Light <select value={document.settings.lighting} onChange={(event) => {
+            const lighting = event.target.value as BuildingDocument["settings"]["lighting"];
+            apply("Lighting changed.", (previous) => ({ ...previous, settings: { lighting } }));
+          }}><option>Day</option><option>Evening</option><option>Night</option></select></label>
+          <label className="drafting-toggle"><input type="checkbox" checked={shadows} onChange={(event) => setShadows(event.target.checked)} /> Shadows</label>
+          {camera === "Exploded" && <label>Layer spacing<input value={spread} type="range" min={0} max={3.5} step={.1} onChange={(event) => setSpread(Number(event.target.value))} /></label>}
+          {!document.roofs.some((roof) => roof.level === level.id) && diagnostics.footprint > 0 && <button onClick={() => apply("Flat roof added.", (previous) => ({ ...previous,
+            roofs: [...previous.roofs, { id: makeId(), level: level.id, type: "Flat", pitch: 0, overhang: 300, material: "roof-tiles" }],
+          }))}>Add flat roof</button>}
+        </div>}
+        {display !== "3d" && <div className="drafting-toolbar" role="group" aria-label="Plan view controls">
           <button aria-label="Zoom plan in" onClick={() => setView(zoomPlan(view, .8))}><Plus size={17} aria-hidden /></button>
           <button aria-label="Zoom plan out" onClick={() => setView(zoomPlan(view, 1.25))}><Minus size={17} aria-hidden /></button>
           <button onClick={() => setView(fitPlan(level))}><Scan size={16} aria-hidden /> Fit plan</button>
@@ -188,17 +219,16 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
           </select></label>
           <label className="drafting-toggle"><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} /> Snap</label>
           {tool === "wall" && <label className="drafting-toggle"><input type="checkbox" checked={orthogonal} onChange={(event) => setOrthogonal(event.target.checked)} /> Orthogonal</label>}
-          {document.levels.length > 1 && <label>Floor <select value={level.id} onChange={(event) => {
-            const next = document.levels.find(({ id }) => id === event.target.value)!;
-            setActiveFloor(next.id); setView(fitPlan(next)); setSelections([]); setDraft([]);
-          }}>{document.levels.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>}
-        </div>
-        <PlanEditor level={level} view={view} setView={setView} tool={tool} grid={grid} snap={snap} orthogonal={orthogonal} draft={draft} setDraft={setDraft}
+        </div>}
+        <div className="drafting-visuals" data-split={display === "split"}>
+        {display !== "3d" && <PlanEditor level={level} view={view} setView={setView} tool={tool} grid={grid} snap={snap} orthogonal={orthogonal} draft={draft} setDraft={setDraft}
           selections={selections} select={select} onShape={place} onOpening={opening} onRemove={remove} loose={diagnostics.loose.map(({ id }) => id)}
           onVertex={(id, point) => { if (!samePoint(level.vertices.find((vertex) => vertex.id === id)!, point)) change("Shared vertex moved.", (current) => setVertices(current, new Map([[id, point]]))); }}
-          onMeasure={(distance) => announce(`Measured distance: ${metres(distance).toFixed(2)} m.`)} />
-        <p id="drafting-instructions">{instructions[tool]}</p>
-        {draft.length > 0 && <div className="drafting-toolbar">
+          onMeasure={(distance) => announce(`Measured distance: ${metres(distance).toFixed(2)} m.`)} />}
+        {display !== "plan" && <CustomViewport design={document} mode={camera} floor={level.id} spread={spread} shadows={shadows} />}
+        </div>
+        {display !== "3d" && <p id="drafting-instructions">{instructions[tool]}</p>}
+        {display !== "3d" && draft.length > 0 && <div className="drafting-toolbar">
           {tool === "polygon" && <button disabled={draft.length < 3} onClick={() => place(draft)}>Close polygon</button>}
           <button onClick={() => setDraft([])}>Cancel drawing</button>
         </div>}
@@ -244,6 +274,9 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
     {schedule.length > 0 && <details className="drafting-schedule"><summary>Room schedule ({schedule.length})</summary>
       <ul>{schedule.map((room) => <li key={room.id}><span>{room.name}</span><span>{room.area.toFixed(2)} m²</span></li>)}</ul>
       <p>Areas use wall centre lines.</p></details>}
+    <details className="drafting-schedule"><summary>Quotation summary</summary>
+      <p>{document.levels.length} storeys · {rooms.filter(({ type }) => type === "Bedroom" || type === "Main bedroom").length} bedrooms · {rooms.filter(({ type }) => type === "Bathroom" || type === "En-suite").length} bathrooms · {rooms.length} rooms · {buildingArea.toFixed(2)} m²</p>
+    </details>
     {diagnostics.messages.includes("Unlabelled enclosed spaces") && <button type="button" onClick={() => change("Enclosed rooms detected.", (current) => discoverRooms(current))}>Detect enclosed rooms</button>}
     <p className="studio-disclaimer">{disclaimer}</p>
   </section>;

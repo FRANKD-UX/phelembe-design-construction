@@ -45,6 +45,12 @@
 .workspace :global(.drafting-tools) button { justify-content: flex-start; text-align: left; }
 .workspace :global(.drafting-main) { min-width: 0; background: var(--ivory); }
 .workspace :global(.drafting-main) > p { padding: 8px 10px; font-size: 12px; border-top: 1px solid var(--line); }
+.workspace :global(.drafting-visuals)[data-split="true"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.workspace :global(.drafting-3d) { display: flex; flex-direction: column; min-width: 0; }
+.workspace :global(.drafting-3d-scene) { position: relative; height: clamp(335px, 48vw, 620px); border-inline-start: 1px solid var(--line); }
+.workspace :global(.drafting-3d-scene) canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.workspace :global(.drafting-3d-scene) canvas:focus-visible { outline-offset: -3px; }
+.workspace :global(.drafting-3d-scene) p { position: relative; margin: 10px; max-width: max-content; padding: 8px; background: var(--paper); border: 1px solid var(--sand); pointer-events: none; }
 .workspace :global(.drafting-canvas) { display: block; width: 100%; height: clamp(335px, 48vw, 620px); background: #f1e8dd; user-select: none; touch-action: none; cursor: crosshair; }
 .workspace :global(.drafting-canvas):focus-visible { outline-offset: -3px; }
 .workspace :global(.drafting-canvas)[data-tool="select"] { cursor: default; }
@@ -64,6 +70,7 @@
 .workspace :global(.drafting-schedule) p, .workspace :global(.studio-disclaimer) { padding: 8px 10px; margin: 0; }
 .workspace :global(.studio-disclaimer) { border-top: 1px solid var(--line); }
 @media (max-width: 880px) {
+  .workspace :global(.drafting-visuals)[data-split="true"] { grid-template-columns: minmax(0, 1fr); }
   .workspace :global(.drafting-layout) { grid-template-columns: minmax(0, 1fr); }
   .workspace :global(.drafting-tools), .workspace :global(.drafting-property) { border-inline: 0; }
   .workspace :global(.drafting-tools) > div { display: flex; flex-wrap: wrap; }
