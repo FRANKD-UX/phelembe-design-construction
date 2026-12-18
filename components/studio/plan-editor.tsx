@@ -4,8 +4,9 @@ import { useId, useRef, useState, type PointerEvent } from "react";
 import { rectangle, snapPoint, type Selection } from "../../lib/studio/commands";
 import { metres, type Level, type Point } from "../../lib/studio/document";
 import { bounds, interpolate, length, projection, roomSchedule, vertexMap } from "../../lib/studio/planar";
+import type { StairConnection } from "../../lib/studio/storeys";
 
-export type Tool = "select" | "pan" | "rectangle" | "polygon" | "wall" | "door" | "window" | "measure" | "delete";
+export type Tool = "select" | "pan" | "rectangle" | "polygon" | "wall" | "door" | "window" | "stair" | "measure" | "delete";
 export type ViewBox = { x: number; y: number; width: number; height: number };
 export const initialView: ViewBox = { x: -1500, y: -2000, width: 15000, height: 11000 };
 export const fitPlan = (level: Level): ViewBox => {
@@ -70,6 +71,7 @@ type PlanProps = {
   draft: Point[]; setDraft: (points: Point[]) => void; selections: Selection[]; select: (item: Selection | null, multi?: boolean) => void;
   onShape: (points: Point[]) => void; onVertex: (id: string, point: Point) => void; onOpening: (wall: string, center: number) => void;
   onRemove: (item: Selection) => void; onMeasure: (distance: number) => void; loose: string[];
+  floors: Level[]; stairs: StairConnection[]; onStairPosition: (position: Point) => void;
 };
 type Gesture = { screen: Point; start: Point; view: ViewBox; hit: Selection | null; pan: boolean; multi: boolean; dragged: boolean };
 
@@ -81,7 +83,7 @@ function drawingPoint(svg: SVGSVGElement, screen: Point) {
 const midpoint = (a: Point, b: Point) => interpolate(a, b, .5);
 
 export function PlanEditor(props: PlanProps) {
-  const { level, view, setView, tool, grid, snap, orthogonal, draft, setDraft, selections, select, onShape, onVertex, onOpening, onRemove, onMeasure, loose } = props;
+  const { level, view, setView, tool, grid, snap, orthogonal, draft, setDraft, selections, select, onShape, onVertex, onOpening, onRemove, onMeasure, loose, floors, stairs, onStairPosition } = props;
   const gridId = useId();
   const pointers = useRef(new Map<number, Point>());
   const active = useRef<Gesture | null>(null);
@@ -160,6 +162,7 @@ export function PlanEditor(props: PlanProps) {
     const screen = { x: event.clientX, y: event.clientY };
     const cursor = position(event, screen, draft.at(-1) ?? gesture.start);
     const { hit } = gesture;
+    if (tool === "stair") onStairPosition(cursor);
     if (tool === "select") {
       select(hit, gesture.multi);
       if (hit?.kind === "vertex" && gesture.dragged) onVertex(hit.id, cursor);
@@ -199,7 +202,21 @@ export function PlanEditor(props: PlanProps) {
     <defs><pattern id={gridId} width={grid} height={grid} patternUnits="userSpaceOnUse"><path d={`M ${grid} 0 H 0 V ${grid}`} fill="none" stroke="#ddcfc1" strokeWidth="1" vectorEffect="non-scaling-stroke" /></pattern></defs>
     <rect x={view.x} y={view.y} width={view.width} height={view.height} fill="#fbf7f1" />
     {grid > 0 && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${gridId})`} />}
+    {floors.map((floor) => {
+      const vertices = vertexMap(floor);
+      return <g key={floor.id} pointerEvents="none" stroke={floor.elevation < level.elevation ? "#937b60" : "#716178"} strokeDasharray="6 4">
+        {floor.walls.map((wall) => {
+          const a = vertices.get(wall.start)!;
+          const b = vertices.get(wall.end)!;
+          return <line key={wall.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />;
+        })}
+      </g>;
+    })}
     <PlanDrawing level={level} selections={selections} labelSize={labelSize} loose={loose} handles={tool === "select" || tool === "delete"} />
+    {stairs.map(({ stair, layout, source }) => layout && <g data-stair={stair.id} key={stair.id} pointerEvents="none" fill="none" stroke="#70191d">
+      {layout.footprints.map((polygon, index) => <polygon key={index} points={points(polygon)} strokeWidth="1.6" strokeDasharray={source === level.id ? undefined : "5 4"} vectorEffect="non-scaling-stroke" />)}
+      {source === level.id && layout.steps.map(({ polygon }, index) => <line key={index} x1={polygon[0].x} y1={polygon[0].y} x2={polygon[1].x} y2={polygon[1].y} strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
+    </g>)}
     {trail.length > 0 && <polyline points={points(tool === "rectangle" && trail.length === 4 ? [...trail, trail[0]] : trail)} fill="none"
       stroke="#70191d" strokeDasharray="5 3" strokeWidth="2" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
     {tool === "measure" && trail.length === 2 && <text x={(trail[0].x + trail[1].x) / 2} y={(trail[0].y + trail[1].y) / 2 - 100}

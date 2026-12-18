@@ -32,3 +32,10 @@ Baseline captures at 1440 × 1000 (`prefers-reduced-motion: reduce`): `/tmp/open
 - ESLint, TypeScript, Pages build, export validation and `git diff --check` passed. `npm audit --omit=dev --audit-level=high` reported zero vulnerabilities at the time of the check.
 - Pages Playwright: **29 passed** (1m). Domain assertions cover concave winding, area, bounds, finite output, deterministic joins, and through-wall ray tests distinguishing solid structure from window/door openings. Browser assertions cover live 3D width and triangle changes, undo, roof/exploded view and JSON download with WebGL disabled.
 - Split and exploded viewport captures: `/tmp/opencode/phelembe-v2/hs03-split.png` and `/tmp/opencode/phelembe-v2/hs03-exploded.png`.
+
+## HS-04
+
+- ESLint, TypeScript, Pages build, export validation and `git diff --check` passed.
+- Pages Playwright: **32 passed** (1.1m). The browser test duplicates and renames a floor, connects a U-shaped stair, verifies the upper well and renders the hip roof in exploded 3D. Domain tests raycast through the generated slab opening for all three stair shapes, check the upper rise, and assert roof extents for flat, gable, shed and hip types.
+- The initial run identified a missing exact accessible label for the floor picker and timed out under host contention. After the label fix and removal of that timed-out run's local preview process, the complete suite passed.
+- Multi-storey capture: `/tmp/opencode/phelembe-v2/hs04-multi-storey.png`.

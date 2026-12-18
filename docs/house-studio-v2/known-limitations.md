@@ -1,6 +1,7 @@
 # Known limitations
 
-- HS-03 includes the live procedural preview, split view, orthographic views, cutaway and exploded view. Multi-storey property controls, stairs, furniture and the browser project library are subsequent milestones.
+- HS-04 includes storey properties, adjacent-floor references, stair geometry and a roof-section editor. Furniture, walkthrough and the browser project library are subsequent milestones.
+- The eight-storey limit is a validation ceiling, not a verified hardware capacity. Floor duplication does not duplicate stair connections or roofs. Stair runs are conceptual, with fixed right-hand turns on L/U forms, and have no railings or regulatory headroom assessment. Stair validation checks the footprint against centre-line walls and enclosed spaces; it does not establish structural clearance or egress compliance.
 - 3D wall cuts open the throughway and model jambs/head; free-swinging door leaves are not animated. When hiding the roof, ceilings are also hidden for interior visibility. The cutaway plane does not cap cut wall faces.
 - Roof previews support pitched surfaces for rectangular outlines. Irregular roofs fall back to a flat surface without overhang and report the fallback; arbitrary roof intersections are not solved.
 - Room resize scales its outline to the requested bounds. The room can reshape adjacent rooms through shared vertices; any invalid result is rejected. Duplicate room copies the outline, type and floor/ceiling finishes, offset east of the building. Opening and wall contents are not duplicated.

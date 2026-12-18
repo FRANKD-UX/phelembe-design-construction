@@ -145,9 +145,10 @@ function integrity(document: BuildingDocument) {
     for (const furniture of level.furniture) if (!materials.has(furniture.material)) fail("Missing furniture finish.");
     for (const stair of level.stairs) if ((levels.get(stair.destination)?.elevation ?? -Infinity) <= level.elevation) fail("Stairs must connect to a higher floor.");
   }
-  for (const roof of document.roofs) {
+  for (const [index, roof] of document.roofs.entries()) {
     const level = levels.get(roof.level);
     if (!level || !materials.has(roof.material) || (roof.room && !level.rooms.some(({ id }) => id === roof.room))) fail("A roof references a missing floor, room or finish.");
+    if (document.roofs.slice(0, index).some((other) => other.level === roof.level && (!other.room || !roof.room || other.room === roof.room))) fail("Roof sections must use distinct rooms or one whole-floor section.");
   }
 }
 

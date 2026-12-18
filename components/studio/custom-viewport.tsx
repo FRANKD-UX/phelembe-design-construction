@@ -5,12 +5,13 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { metres, type BuildingDocument, type Level, type Roof } from "../../lib/studio/document";
 import { levelMesh, roofMesh, type MeshPart } from "../../lib/studio/mesh";
+import type { StairConnection } from "../../lib/studio/storeys";
 
 export const viewModes = ["Exterior", "Dollhouse", "Roof hidden", "Cutaway", "Top", "Front", "Rear", "Left", "Right", "Exploded"] as const;
 export type ViewMode = typeof viewModes[number];
 type View = { mode: ViewMode; floor: string; spread: number; shadows: boolean };
-type CachedLevel = { level: Level; foundation: boolean; group: T.Group };
-type CachedRoof = { roof: Roof; level: Level; group: T.Group; note?: string };
+type CachedLevel = { level: Level; foundation: boolean; stairKey: string; group: T.Group };
+type CachedRoof = { roof: Roof; level: Level; sectional: boolean; group: T.Group; note?: string };
 
 function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
   const context = canvas.getContext("webgl2", { antialias: true, alpha: false });
@@ -112,7 +113,7 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
   }
 
   return {
-    update(document: BuildingDocument, view: View) {
+    update(document: BuildingDocument, view: View, stairs: StairConnection[]) {
       if (palette !== document.materials) {
         for (const { group } of [...levels.values(), ...roofs.values()]) release(group);
         levels.clear(); roofs.clear();
@@ -134,15 +135,18 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
       for (const [index, level] of sorted.entries()) {
         const cached = levels.get(level.id);
         const foundation = index === 0;
-        const group = cached?.level === level && cached.foundation === foundation ? cached.group : groupOf(levelMesh(level, foundation));
+        const incoming = stairs.filter(({ destination }) => destination === level.id).flatMap(({ layout }) => layout ?? []);
+        const outgoing = stairs.filter(({ source }) => source === level.id).flatMap(({ layout }) => layout ?? []);
+        const stairKey = JSON.stringify([incoming, outgoing]);
+        const group = cached?.level === level && cached.foundation === foundation && cached.stairKey === stairKey ? cached.group : groupOf(levelMesh(level, foundation, incoming, outgoing));
         if (cached?.group !== group) {
           if (cached) release(cached.group);
-          levels.set(level.id, { level, group, foundation }); building.add(group);
+          levels.set(level.id, { level, group, foundation, stairKey }); building.add(group);
         }
         group.position.y = metres(level.elevation) + index * 2 * explosion;
         group.visible = view.mode !== "Dollhouse" || level.elevation <= cuttingFloor.elevation;
         for (const part of group.children) {
-          part.position.y = part.name === "foundation" ? -explosion : part.name === "walls" || part.name === "ceiling" ? explosion : 0;
+          part.position.y = part.name === "foundation" ? -explosion : ["walls", "ceiling", "stair"].includes(part.name) ? explosion : 0;
           part.visible = part.name !== "ceiling" || !["Dollhouse", "Cutaway", "Roof hidden", "Top"].includes(view.mode);
         }
       }
@@ -151,12 +155,13 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
         const index = sorted.findIndex(({ id }) => id === roof.level);
         const level = sorted[index];
         if (!level) continue;
+        const sectional = document.roofs.some((other) => other.level === roof.level && other.id !== roof.id);
         let cached = roofs.get(roof.id);
-        if (!cached || cached.level !== level || cached.roof !== roof) {
-          const { parts, note } = roofMesh(level, roof);
+        if (!cached || cached.level !== level || cached.roof !== roof || cached.sectional !== sectional) {
+          const { parts, note } = roofMesh(level, roof, sectional);
           const group = groupOf(parts);
           if (cached) release(cached.group);
-          cached = { roof, level, group, note };
+          cached = { roof, level, sectional, group, note };
           roofs.set(roof.id, cached); building.add(group);
         }
         if (cached.note) notes.push(cached.note);
@@ -227,7 +232,7 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
   };
 }
 
-export default function CustomViewport({ design, mode, floor, spread, shadows }: { design: BuildingDocument } & View) {
+export default function CustomViewport({ design, mode, floor, spread, shadows, stairs }: { design: BuildingDocument; stairs: StairConnection[] } & View) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<ReturnType<typeof viewport>>(null);
   const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
@@ -247,11 +252,11 @@ export default function CustomViewport({ design, mode, floor, spread, shadows }:
   useEffect(() => {
     if (state !== "ready" || !live.current) return;
     try {
-      const result = live.current.update(design, { mode, floor, spread, shadows });
+      const result = live.current.update(design, { mode, floor, spread, shadows }, stairs);
       setSummary(result);
       setGeometryError("");
     } catch (error) { setGeometryError(error instanceof Error ? error.message : "The model can't currently be displayed."); }
-  }, [state, design, mode, floor, spread, shadows]);
+  }, [state, design, mode, floor, spread, shadows, stairs]);
 
   return <div className="drafting-3d">
     <div className="drafting-3d-scene">

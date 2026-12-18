@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three";
 import { addOpening } from "../lib/studio/commands";
-import { blankLevel, type Point } from "../lib/studio/document";
-import { levelMesh, triangulate } from "../lib/studio/mesh";
+import { blankBuilding, blankLevel, type Point, type Roof, type Stair } from "../lib/studio/document";
+import { levelMesh, roofMesh, triangulate } from "../lib/studio/mesh";
 import { cross } from "../lib/studio/planar";
 import { addRoom, insertWalls } from "../lib/studio/topology";
+import { appendFloor, checkStair, removeFloor } from "../lib/studio/storeys";
+import { validateDocument } from "../lib/studio/validation";
 
 test("concave floor triangulation preserves area and winding across both input directions", () => {
   const outline = [{ x: 0, y: 0 }, { x: 5000, y: 0 }, { x: 5000, y: 2000 }, { x: 2000, y: 2000 }, { x: 2000, y: 5000 }, { x: 0, y: 5000 }];
@@ -66,5 +68,49 @@ test("T and cross junctions produce repeatable finite buffers across diverse ang
     expect(parts[0].positions.length).toBeGreaterThan(0);
     expect(parts.every(({ positions }) => positions.length % 9 === 0 && positions.every(Number.isFinite))).toBe(true);
     expect(levelMesh(level, false)).toEqual(parts);
+  }
+});
+
+test("storey duplication remaps topology; each supported stair reaches the upper floor and cuts through its slab", () => {
+  let building = blankBuilding();
+  const source = addRoom(building.levels[0], [{ x: 0, y: 0 }, { x: 9000, y: 0 }, { x: 9000, y: 8000 }, { x: 0, y: 8000 }], "Hall", "Entrance hall");
+  building = appendFloor({ ...building, levels: [source] }, source);
+  const upper = building.levels[1];
+  expect(upper.elevation).toBe(3150);
+  expect(upper.vertices.map(({ id }) => id).every((id) => !source.vertices.some((vertex) => vertex.id === id))).toBe(true);
+  for (const configuration of ["Straight", "L-shaped", "U-shaped"] as const) {
+    const stair: Stair = { id: "stair", destination: upper.id, width: 1000, run: 4200, landing: 1200, position: { x: 1000, y: 1500 }, rotation: 0, configuration };
+    const { layout, issue } = checkStair(source, upper, stair);
+    expect(issue).toBeUndefined();
+    expect(layout?.steps.at(-1)?.top).toBe(upper.elevation - source.elevation);
+    const slab = levelMesh(upper, false, [layout!]).find(({ part }) => part === "slab")!;
+    const geometry = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(slab.positions, 3));
+    const material = new MeshBasicMaterial({ side: DoubleSide });
+    const mesh = new Mesh(geometry, material);
+    const probe = (x: number, z: number) => new Raycaster(new Vector3(x, 3, z), new Vector3(0, -1, 0)).intersectObject(mesh).length;
+    expect(probe(1.45, 1.48)).toBe(0);
+    expect(probe(7.2, 6.5)).toBeGreaterThan(0);
+    expect(levelMesh(source, true, [], [layout!]).some(({ part }) => part === "stair")).toBe(true);
+    const connected = validateDocument({ ...building, levels: [{ ...source, stairs: [stair] }, upper] });
+    expect(removeFloor(connected, upper.id).levels[0].stairs).toHaveLength(0);
+    expect(checkStair(source, upper, { ...stair, position: { x: 8600, y: 1500 } }).issue).toBeTruthy();
+    geometry.dispose(); material.dispose();
+  }
+});
+
+test("rectangular roof forms respect pitch, overhang and materials", () => {
+  const level = addRoom(blankLevel(), [{ x: 0, y: 0 }, { x: 6000, y: 0 }, { x: 6000, y: 4000 }, { x: 0, y: 4000 }], "Hall", "Entrance hall");
+  for (const type of ["Flat", "Gable", "Hip", "Shed"] as const) {
+    const roof: Roof = { id: "roof", level: level.id, type, pitch: 45, overhang: 300, material: "metal" };
+    const { parts, note } = roofMesh(level, roof);
+    expect(note).toBeUndefined();
+    const layer = parts.find(({ part }) => part === "roof covering")!;
+    expect(layer.material).toBe("metal");
+    const geometry = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(layer.positions, 3));
+    geometry.computeBoundingBox();
+    expect(geometry.boundingBox!.min.x).toBeCloseTo(-.3);
+    expect(geometry.boundingBox!.max.x).toBeCloseTo(6.3);
+    expect(geometry.boundingBox!.max.y).toBeCloseTo(type === "Flat" ? 3.05 : type === "Shed" ? 7.65 : 5.35);
+    geometry.dispose();
   }
 });

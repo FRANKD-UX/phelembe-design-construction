@@ -39,6 +39,7 @@
 .workspace :global(.drafting-toolbar) label { display: inline-flex; align-items: center; gap: 5px; }
 .workspace :global(.drafting-toggle) { min-height: 38px; padding: 1px 5px; }
 .workspace :global(.drafting-toggle) input { accent-color: var(--burgundy); width: 18px; height: 18px; }
+.workspace input[type="range"] { accent-color: var(--burgundy); }
 .workspace :global(.drafting-layout) { display: grid; grid-template-columns: minmax(120px, .64fr) minmax(0, 3.5fr) minmax(215px, 1.2fr); }
 .workspace :global(.drafting-tools) { border-right: 1px solid var(--line); }
 .workspace :global(.drafting-tools) > div { display: grid; gap: 4px; padding: 0 6px 7px; }
@@ -59,6 +60,7 @@
 .workspace :global(.drafting-property) { border-left: 1px solid var(--line); min-width: 0; }
 .workspace :global(.drafting-form-wrap) { display: grid; gap: 8px; padding: 0 10px 10px; }
 .workspace :global(.drafting-fields) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.workspace :global(.drafting-fields)[data-wide] { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
 .workspace :global(.drafting-inspector) { display: grid; gap: 8px; }
 .workspace :global(.drafting-inspector) form + form, .workspace :global(.drafting-inspector) form + p { margin-top: 8px; }
 .workspace :global(.drafting-status) { border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 3px 14px; padding: 7px 10px; color: var(--earth); background: #eee3d6; }

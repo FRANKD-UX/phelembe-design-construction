@@ -158,3 +158,29 @@ test("custom drafting and project export still work without WebGL", async ({ pag
   const [download] = await Promise.all([page.waitForEvent("download"), editor.getByRole("button", { name: "Export project" }).click()]);
   expect(download.suggestedFilename()).toMatch(/\.phelembe\.json$/);
 });
+
+test("a custom multi-storey house connects a staircase, an upper opening and a hip roof", async ({ page }) => {
+  const editor = await workspace(page);
+  await editor.getByRole("button", { name: "Draw room", exact: true }).click();
+  await editor.getByLabel("Room width (mm)").fill("8000");
+  await editor.getByLabel("Room depth (mm)").fill("7000");
+  await editor.getByRole("button", { name: "Create room by coordinates" }).click();
+  await editor.getByText("Storeys and reference outlines").click();
+  await editor.getByRole("button", { name: "Duplicate floor" }).click();
+  await editor.getByLabel("Floor name").fill("First floor");
+  await editor.getByRole("button", { name: "Apply floor properties" }).click();
+  await expect(editor.getByLabel("Floor", { exact: true })).toContainText("First floor");
+  await editor.getByText("Roof sections (0)").click();
+  await editor.getByLabel("Roof type").selectOption("Hip");
+  await editor.getByRole("button", { name: "Add roof section" }).click();
+  await editor.getByLabel("Floor", { exact: true }).selectOption({ label: "Ground floor" });
+  await editor.getByRole("button", { name: "Add stairs", exact: true }).click();
+  await editor.getByLabel("Stair configuration").selectOption("U-shaped");
+  await editor.getByRole("button", { name: "Connect staircase" }).click();
+  await expect(editor.locator("[data-stair]")).toHaveCount(1);
+  await editor.getByLabel("Floor", { exact: true }).selectOption({ label: "First floor" });
+  await expect(editor.locator("[data-stair] polygon[stroke-dasharray]")).toHaveCount(3);
+  await editor.getByRole("button", { name: "Split view" }).click();
+  await editor.getByLabel("Viewpoint").selectOption("Exploded");
+  await expect(editor.getByLabel("3D mesh triangle count")).toHaveAttribute("data-width", "8.600");
+});

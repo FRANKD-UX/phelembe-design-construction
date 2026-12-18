@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
 import dynamic from "next/dynamic";
-import { DoorOpen, Hand, MousePointer2, PenTool, Ruler, Scan, Square, Trash2, Grid2X2, Minus, Plus, Waypoints } from "lucide-react";
+import { DoorOpen, Hand, MousePointer2, PenTool, Ruler, Scan, Square, Trash2, Grid2X2, Minus, Plus, Waypoints, StepForward } from "lucide-react";
 import { addOpening, deleteSelection, drawWall, levelDiagnostics, rectangle, setVertices, type Selection } from "../../lib/studio/commands";
 import { blankBuilding, date, editLevel, limits, makeId, metres, roomTypes, type BuildingDocument, type Level, type OpeningType, type Point, type RoomType } from "../../lib/studio/document";
 import { commit, redo, startHistory, undo } from "../../lib/studio/history";
@@ -10,10 +10,12 @@ import { roomSchedule, samePoint } from "../../lib/studio/planar";
 import { quickDocument } from "../../lib/studio/presets";
 import { addRoom, discoverRooms } from "../../lib/studio/topology";
 import { parseDocument, serializeDocument } from "../../lib/studio/validation";
+import { appendFloor, buildingStairs, removeFloor } from "../../lib/studio/storeys";
 import { initialConfig } from "../../lib/house";
 import { Inspector, Numeric } from "./inspector";
 import { fitPlan, PlanEditor, zoomPlan, type Tool } from "./plan-editor";
 import type { ViewMode } from "./custom-viewport";
+import { RoofTools, StairTools, StoreyTools } from "./structure-tools";
 import styles from "./workspace.module.css";
 
 const CustomViewport = dynamic(() => import("./custom-viewport"), { ssr: false, loading: () => <p role="status">Opening 3D preview…</p> });
@@ -22,7 +24,7 @@ const viewModes: ViewMode[] = ["Exterior", "Dollhouse", "Roof hidden", "Cutaway"
 export const disclaimer = "This design is a conceptual visualisation intended for planning and consultation. It is not a certified architectural drawing, structural engineering design, or approved construction plan. Professional assessment and applicable approvals are required before construction.";
 const tools = [
   ["select", "Select", MousePointer2, "V"], ["pan", "Pan", Hand, "H"], ["rectangle", "Draw room", Square, "R"], ["polygon", "Polygon room", PenTool, "P"], ["wall", "Draw wall", Waypoints, "W"],
-  ["door", "Add door", DoorOpen, "D"], ["window", "Add window", Grid2X2, "G"], ["measure", "Measure", Ruler, "M"], ["delete", "Delete", Trash2, "X"],
+  ["door", "Add door", DoorOpen, "D"], ["window", "Add window", Grid2X2, "G"], ["stair", "Add stairs", StepForward, "S"], ["measure", "Measure", Ruler, "M"], ["delete", "Delete", Trash2, "X"],
 ] as const;
 const instructions: Record<Tool, string> = {
   select: "Select a room, wall or opening. Drag a corner to move its shared walls. Shift-click for multiple objects.",
@@ -32,6 +34,7 @@ const instructions: Record<Tool, string> = {
   wall: "Drag a segment or tap its two endpoints. Shift constrains a wall to horizontal or vertical.",
   door: "Choose a door type and tap a wall to centre the opening there.", window: "Choose a window type and tap a wall to centre the opening there.",
   measure: "Tap two points or drag between them to measure a distance.", delete: "Tap an object to delete it. Deleting a wall also removes its apertures and affected room labels.",
+  stair: "Select the bottom centre of the staircase in plan, or enter its coordinates and destination in Properties.",
 };
 const doorTypes: OpeningType[] = ["Single door", "Double door", "Sliding door", "Garage door"];
 const windowTypes: OpeningType[] = ["Window", "Wide window", "Full-height glazing"];
@@ -61,6 +64,8 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
   const [camera, setCamera] = useState<ViewMode>("Exterior");
   const [spread, setSpread] = useState(1.2);
   const [shadows, setShadows] = useState(false);
+  const [reference, setReference] = useState(false);
+  const [stairPosition, setStairPosition] = useState<Point | null>(null);
   const [roomType, setRoomType] = useState<RoomType>("Custom room");
   const [wallType, setWallType] = useState<"interior" | "exterior">("exterior");
   const [door, setDoor] = useState<OpeningType>("Single door");
@@ -69,6 +74,13 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
   const file = useRef<HTMLInputElement>(null);
   const document = history.present;
   const level = document.levels.find(({ id }) => id === activeFloor) ?? document.levels[0];
+  const floors = useMemo(() => [...document.levels].sort((a, b) => a.elevation - b.elevation), [document.levels]);
+  const stairs = useMemo(() => buildingStairs(document), [document]);
+  const floorIndex = floors.indexOf(level);
+  const floorOverlap = floors.some((floor, index) => {
+    const above = floors[index + 1];
+    return above && above.elevation - above.slab < floor.elevation + Math.max(floor.ceiling, ...floor.walls.map(({ height }) => height));
+  });
   const diagnostics = useMemo(() => levelDiagnostics(level), [level]);
   const schedule = useMemo(() => roomSchedule(level), [level]);
   const area = schedule.reduce((sum, item) => sum + item.area, 0);
@@ -80,7 +92,11 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
     catch (error) { announce(error instanceof Error ? error.message : "This edit could not be applied.", true); return false; }
   }
   function change(text: string, operation: (level: Level) => Level) {
-    return apply(text, (document) => editLevel(document, level.id, operation));
+    return apply(text, (document) => {
+      const next = editLevel(document, level.id, operation);
+      const rooms = new Set(next.levels.find(({ id }) => id === level.id)!.rooms.map(({ id }) => id));
+      return { ...next, roofs: next.roofs.filter((roof) => roof.level !== level.id || !roof.room || rooms.has(roof.room)) };
+    });
   }
   function select(selection: Selection | null, multi = false) {
     setSelections((previous) => {
@@ -89,7 +105,10 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
       return previous.some(({ id }) => id === selection.id) ? previous.filter(({ id }) => id !== selection.id) : [...previous, selection];
     });
   }
-  function activate(next: Tool) { setTool(next); setDraft([]); }
+  function activate(next: Tool) { setTool(next); setDraft([]); setStairPosition(null); }
+  function goToLevel(next: Level) {
+    setActiveFloor(next.id); setView(fitPlan(next)); setSelections([]); setDraft([]); setStairPosition(null);
+  }
   function remove(...items: Selection[]) {
     if (items.length && change("Selection deleted.", (current) => items.reduce(deleteSelection, current))) setSelections([]);
   }
@@ -193,10 +212,10 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
           <button aria-pressed={display === "plan"} onClick={() => setDisplay("plan")}>Plan</button>
           <button aria-pressed={display === "3d"} onClick={() => setDisplay("3d")}>3D preview</button>
           <button aria-pressed={display === "split"} onClick={() => setDisplay("split")}>Split view</button>
-          {document.levels.length > 1 && <label>Floor <select value={level.id} onChange={(event) => {
+          {document.levels.length > 1 && <label>Floor <select aria-label="Floor" value={level.id} onChange={(event) => {
             const next = document.levels.find(({ id }) => id === event.target.value)!;
-            setActiveFloor(next.id); setView(fitPlan(next)); setSelections([]); setDraft([]);
-          }}>{document.levels.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>}
+            goToLevel(next);
+          }}>{floors.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>}
         </div>
         {display !== "plan" && <div className="drafting-toolbar" role="group" aria-label="3D controls">
           <label>Viewpoint <select value={camera} onChange={(event) => setCamera(event.target.value as ViewMode)}>{viewModes.map((mode) => <option key={mode}>{mode}</option>)}</select></label>
@@ -223,9 +242,11 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
         <div className="drafting-visuals" data-split={display === "split"}>
         {display !== "3d" && <PlanEditor level={level} view={view} setView={setView} tool={tool} grid={grid} snap={snap} orthogonal={orthogonal} draft={draft} setDraft={setDraft}
           selections={selections} select={select} onShape={place} onOpening={opening} onRemove={remove} loose={diagnostics.loose.map(({ id }) => id)}
+          stairs={stairs.filter(({ source, destination }) => source === level.id || destination === level.id)}
+          floors={reference ? [floors[floorIndex - 1], floors[floorIndex + 1]].filter(Boolean) : []} onStairPosition={setStairPosition}
           onVertex={(id, point) => { if (!samePoint(level.vertices.find((vertex) => vertex.id === id)!, point)) change("Shared vertex moved.", (current) => setVertices(current, new Map([[id, point]]))); }}
           onMeasure={(distance) => announce(`Measured distance: ${metres(distance).toFixed(2)} m.`)} />}
-        {display !== "plan" && <CustomViewport design={document} mode={camera} floor={level.id} spread={spread} shadows={shadows} />}
+        {display !== "plan" && <CustomViewport design={document} mode={camera} floor={level.id} spread={spread} shadows={shadows} stairs={stairs} />}
         </div>
         {display !== "3d" && <p id="drafting-instructions">{instructions[tool]}</p>}
         {display !== "3d" && draft.length > 0 && <div className="drafting-toolbar">
@@ -261,7 +282,8 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
             <Numeric name="center" label="Centre from wall start (mm)" min={0} value={1500} />
             <button>Place opening by offset</button>
           </form>}
-          {!drawing && !placingOpening && <Inspector level={level} materials={document.materials} selections={selections} select={select} change={change} remove={remove} />}
+          {tool === "stair" && <StairTools key={level.id} level={level} floors={floors} connections={stairs} position={stairPosition} change={change} />}
+          {!drawing && !placingOpening && tool !== "stair" && <Inspector level={level} materials={document.materials} selections={selections} select={select} change={change} remove={remove} />}
         </div>
       </details>
     </div>
@@ -269,8 +291,19 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
       <span>{level.name}</span><span>Zoom: {Math.round(15000 / view.width * 100)}%</span><span>Grid: {grid ? `${grid} mm` : "off"}</span>
       <span>Floor area: {area.toFixed(2)} m²</span><span>Total room area: {buildingArea.toFixed(2)} m²</span><span>Footprint: {diagnostics.footprint.toFixed(2)} m²</span>
       <span>{diagnostics.messages.length ? diagnostics.messages.join(" · ") : level.walls.length ? "Geometry valid" : "Blank plan"}</span>
+      {floorOverlap && <span>Floor elevations or slabs overlap.</span>}
+      {stairs.filter(({ issue }) => issue).map(({ stair, issue }) => <span key={stair.id}>{issue}</span>)}
     </div>
     <p className="drafting-message" role={message.error ? "alert" : "status"}>{message.text}</p>
+    <StoreyTools level={level} document={document} reference={reference} setReference={setReference} update={(next) => change("Floor updated.", () => next)}
+      add={(duplicate) => {
+        const next = appendFloor(document, duplicate ? level : undefined);
+        if (apply(duplicate ? "Floor duplicated." : "Floor added.", () => next)) goToLevel(next.levels.at(-1)!);
+      }} remove={() => {
+        if (!window.confirm(`Delete ${level.name}, its roof sections and connected stairs?`)) return;
+        if (apply("Floor deleted.", (previous) => removeFloor(previous, level.id))) goToLevel(floors[floorIndex === 0 ? 1 : floorIndex - 1]);
+      }} />
+    <RoofTools key={level.id} document={document} level={level} change={apply} />
     {schedule.length > 0 && <details className="drafting-schedule"><summary>Room schedule ({schedule.length})</summary>
       <ul>{schedule.map((room) => <li key={room.id}><span>{room.name}</span><span>{room.area.toFixed(2)} m²</span></li>)}</ul>
       <p>Areas use wall centre lines.</p></details>}
