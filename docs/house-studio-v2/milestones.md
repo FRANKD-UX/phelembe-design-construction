@@ -1,0 +1,13 @@
+# Milestones
+
+| Gate | Status | Evidence |
+| --- | --- | --- |
+| HS-00 — Architecture audit | Passed | Verified clean `main` at `a2f69ad`; branched locally; documented audited contracts and baseline tests. |
+| HS-01 — Shared building model | Pending | Canonical plan, mesh and exploded projections. |
+| HS-02 — Custom floor plan editor | Pending | Blank canvas through rooms, apertures and history. |
+| HS-03 — Procedural 3D | Pending | Mesh assertions and live editing. |
+| HS-04 — Storeys, stairs and roofs | Pending | Connected floors and supported roofs. |
+| HS-05 — Furniture | Pending | Matching editable 2D/3D furniture. |
+| HS-06 — Walkthrough | Pending | Interior navigation and collision. |
+| HS-07 — Local library and export | Pending | Persistence and portable round trip, files and quotation. |
+| HS-08 — Release verification | Pending | Automated scenarios, visual, accessibility, performance and Pages checks. |

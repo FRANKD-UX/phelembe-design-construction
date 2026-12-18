@@ -1,0 +1,41 @@
+# House Studio 2.0 architecture
+
+House Studio gains a drafting workspace for visitors whose residential concept goes beyond the guided presets. The B1 [approved reference](../../design/north-star-approved.webp) and [implementation brief](../implementation-brief.md) govern the warm material palette, typography and From Lines to Life storytelling. Architectural drafting controls belong inside House Studio; the homepage should not load them.
+
+## HS-00 inventory and regression contracts
+
+| Existing surface | Contract |
+| --- | --- |
+| `app/page.tsx`, `Hero`, `Gallery`, site header/footer | Preserve navigation, reduced-motion hero, lightbox, verified contact and unchanged public images. |
+| `app/house-studio/page.tsx`, `HouseStudio` | Keep the exported `/house-studio/` route, all preset selectors, view labels, camera controls, fallback, and guided WhatsApp summary. Add mode selection here. |
+| `lib/house.ts` | `HouseConfig` is the preset input; `houseModel` generates metre-based rectangular room layout and an overall rectangular envelope. Preserve preset room allocation when adapting it. |
+| `FloorPlan`, `lib/house-geometry.ts`, `HouseViewport` | Existing SVG and Three.js consume the preset layout, but separately infer walls; some façade and partition openings exist only in 3D. Preserve guided composition and behaviour while moving editable geometry into a document. |
+| `next.config.ts`, `lib/site.ts`, `.github/workflows/pages.yml` | Static export, trailing slash and configurable base path. The workflow is manual; asset paths and direct reloads must work under the Pages prefix. |
+
+The preset renderer contains architectural accents and a display plinth; these should not become editable walls. Preset stairs are room labels today, with no explicit editable flight. Converting presets requires translating 3D apertures as well as the rectangular floor plan; splitting a legacy partition into multiple wall segments must not cut an opening through a junction. One narrow envelope remainder can be left unlabeled by the existing ground-floor layout; an envelope and a room schedule are distinct.
+
+## Proposed module boundaries
+
+```text
+Preset settings ── generator ──┐
+                              ▼
+Drafting commands ─────> BuildingDocument <── validated local import
+                              │
+           ┌──────────────────┼──────────────────┐
+           ▼                  ▼                  ▼
+      SVG drafting       derived geometry    schedule, exports
+                              │              and local library
+                              ▼
+                        Three.js adapter
+                        / orbit / exploded / walkthrough
+```
+
+- A renderer-independent TypeScript domain should own document types, validation, version migration, topology and transactional history. The document stores integer millimetres (plan +X right/east, +Y down/south; elevation up). Three.js converts to metres as `(x, elevation, y)`. Angles and dimensionless ratios have their own units.
+- Each level has a planar wall graph with shared vertices and canonical wall IDs. Dirty input is split at intersections and normalized in one transaction; wall-bound apertures are re-parented only when they fit completely on a resulting segment. Room boundaries resolve to a cycle in the wall graph; derived areas are measured at wall centre lines. Plan and mesh projections consume the same vertex and opening data.
+- Derived geometry should use bounded 2D operations and deterministic triangulation, with explicit diagnostics for unsupported topology. Three.js is an adapter with its own resource ownership, camera and view transforms. Exploded views translate elements instead of inventing a second layout. Preserve camera state through edits, and use immutable level objects as cache keys where practical.
+- Use component-owned history and ephemeral selection and view state for a single workspace. Geometry changes validate before becoming history entries. Incomplete designs can retain free wall segments and report diagnostics while impossible operations return an error.
+- Keep the mode shell on the existing studio route; lazy-load the editing workspace and only mount its Three.js viewport when requested. Use SVG and native Pointer Events, with HTML property forms for accessible precision editing. Browser-only persistence and export modules initialize after a user interaction or component mount.
+
+## Testing strategy
+
+Retain existing Playwright regressions; add domain tests for graph integrity, conversion, geometry and history, and browser tests against the Pages export as workspace workflows land. Assert generated dimensions and aperture intervals directly. Capture comparable website screenshots. Measure load, geometry, response and rendering on a representative fixture before setting verified limits. Build, validate export and rerun regressions at each gate.
