@@ -1,0 +1,33 @@
+{
+  "name": "phelembe-design-construction",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test",
+    "preview": "node scripts/serve-export.mjs",
+    "validate:export": "node scripts/validate-export.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/playfair-display": "5.3.1",
+    "lucide-react": "0.576.0",
+    "next": "16.5.1",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "three": "0.181.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "25.8.0",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@types/three": "0.181.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.1",
+    "typescript": "5.9.3"
+  }
+}

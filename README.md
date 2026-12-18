@@ -3,13 +3,13 @@
 **100 Websites Challenge — Website 006**  
 **North Star:** From Lines to Life / B1 — Cinematic Architecture (warm palette)
 
-Asset-first repository for an independent website concept. No application code has been scaffolded yet. The approved design is [design/north-star-approved.webp](design/north-star-approved.webp); [design/north-star-variant.webp](design/north-star-variant.webp) is a supporting reference, not a substitute for the approved mockup.
+A static Next.js frontend for an independent website concept. The approved design is [design/north-star-approved.webp](design/north-star-approved.webp); [design/north-star-variant.webp](design/north-star-variant.webp) is a supporting reference, not a substitute for the approved mockup.
 
 ## Design direction
 
 The hero should read like an architectural advertisement: a single building transforms from clean architectural linework to a completed home. Warm ivory, burgundy, earth brown and sandstone evoke plaster, brick and natural materials; charcoal provides typographic contrast. The revised palette deliberately avoids neon cyan, futuristic glow and gratuitous gradients. Use editorial serif headings with modern, accessible body typography.
 
-The site should present house plans and residential construction, then lead visitors toward a consultation. The House Studio should be a real, responsive interactive experience in the implementation phase—not a flattened screenshot. All live text, buttons, navigation and form controls will be built in HTML/CSS.
+The site should present house plans and residential construction, then lead visitors toward a consultation. The House Studio uses a shared layout model for the interactive Three.js house, conceptual floor plan and exploded view. Text, navigation and configuration controls are rendered in HTML.
 
 ## Source and accuracy
 
@@ -24,7 +24,44 @@ All generated architectural visuals are fictional **illustrative concepts**, not
 - `docs/asset-manifest.json`: filenames, provenance, dimensions and suggested placements.
 - `docs/implementation-brief.md`: boundaries and technical direction for local Codex development.
 
-The next step is to clone this repository into `~/RiderProjects/phelembe-design-construction`, inspect the assets, then proceed with a separate Codex implementation prompt. No site has been deployed.
+## Local review
+
+Use Node.js 22 or newer.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open http://localhost:3000 for the homepage and http://localhost:3000/house-studio/ for the configurator.
+
+```sh
+npx playwright install chromium
+npm run lint
+npm run typecheck
+npm run build
+npm run validate:export
+npm test
+```
+
+To check the GitHub Pages paths, run the build, validator and tests with the same base path.
+
+```sh
+export NEXT_PUBLIC_BASE_PATH=/phelembe-design-construction
+npm run build
+npm run validate:export
+npm test
+npm run preview
+```
+
+The static preview is available at http://127.0.0.1:4173/phelembe-design-construction/. The GitHub Pages workflow is manual and should be run only after frontend approval.
+
+## Frontend structure
+
+- `app/page.tsx` composes the homepage. `components/hero.tsx` handles the two-layer reveal and `components/gallery.tsx` provides the reusable gallery and lightbox.
+- `app/house-studio/page.tsx` loads the configurator. `lib/house.ts` defines the shared configuration and room layout. The SVG floor plan and Three.js model consume the same layout.
+- `lib/house-geometry.ts` builds the house and exploded assembly. The browser loads Three.js on the Studio route, where the floor plan and promotional image remain available on devices without WebGL.
+- `app/globals.css` defines the design tokens and responsive layouts. `lib/site.ts` centralises contact links and asset paths.
 
 ## Asset preview
 
