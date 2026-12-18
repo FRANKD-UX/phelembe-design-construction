@@ -51,3 +51,9 @@ Baseline captures at 1440 × 1000 (`prefers-reduced-motion: reduce`): `/tmp/open
 - ESLint, TypeScript, Pages build, export validation and `git diff --check` passed.
 - Pages Playwright: **39 passed** (1.4m). The browser entered a custom two-room plan, crossed its doorway, stopped at the far wall, and returned focus to the walkthrough trigger after Escape. A blank plan reported no interior spawn and returned to orbit. Domain assertions cover swept collision against walls and windows, true doorway clearance, climbing to an upper slab and refusing to fall into its well.
 - First-person capture: `/tmp/opencode/phelembe-v2/hs06-walkthrough.png`.
+
+## HS-07
+
+- ESLint, TypeScript, Pages build, export validation and `git diff --check` passed. The dependency audit after adding jsPDF found zero reported vulnerabilities.
+- Pages Playwright: **44 passed** (1.5m). Persistence survived reload; project duplication and confirmed deletion succeeded. JSON was deep-equal on export/import/export in a fresh browser session. Malformed import and blocked browser storage were handled in the editor; blocked WebGL still exported SVG and a 2D PDF. The browser verified a safe XML sheet, two non-empty PNGs, a multi-page PDF, and the exact WhatsApp destination and message. Early test attempts found overly broad text locators; the quotation editor now mounts when disclosed, and the notes test selects the exact accessible textbox.
+- Export preview: `/tmp/opencode/phelembe-v2/hs07-export-preview.png`. Checked `/tmp/opencode/phelembe-v2/hs07-example-design-pack.pdf` with `pdfinfo` and `pdftotext`: 105,770 bytes, two A4 pages, no JavaScript, readable schedule and full disclaimer. Raster proof: `/tmp/opencode/phelembe-v2/hs07-pdf-cover.png`.

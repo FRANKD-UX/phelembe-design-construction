@@ -1,6 +1,7 @@
 # Known limitations
 
-- HS-06 adds first-person navigation, door traversal and stair support. The browser project library and design packs are subsequent milestones.
+- HS-07 adds IndexedDB persistence, portable JSON, SVG, PNG, PDF and quotation. Projects are local to the current browser/origin and may be cleared by browser settings. No cross-device sync or automatic WhatsApp attachment. WebGL is required for 3D PNG; the PDF keeps its plans and schedule if 3D capture is unavailable.
+- Exported PDF labels use built-in PDF fonts and are not a fully tagged accessibility document. Some Unicode glyphs may not display in PDF text; the SVG plan and JSON file preserve text. GLB is deferred.
 - Walkthrough models wall obstacles and floor/tread support; furniture collisions, jumping and animated door leaves are outside this version. It uses drag-to-look rather than pointer lock. Designs without a clear spawn on the selected level remain in orbit.
 - Furniture warnings use rectangular plan bounds and centre-line room boundaries, including for L-shaped sofas or elevated cabinets. They treat openings as clearance and do not test vertical stacking. Unknown catalogue IDs use the generic cabinet form. Resizing changes the prop proportions without representing a specific commercial product.
 - The eight-storey limit is a validation ceiling, not a verified hardware capacity. Floor duplication does not duplicate stair connections or roofs. Stair runs are conceptual, with fixed right-hand turns on L/U forms, and have no railings or regulatory headroom assessment. Stair validation checks the footprint against centre-line walls and enclosed spaces; it does not establish structural clearance or egress compliance.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -67,14 +67,18 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
     orthographic.right = orthoHeight * aspect;
     orthographic.updateProjectionMatrix();
   }
+  function size(width: number, height: number) {
+    layout = { width, height };
+    renderer.setSize(width, height, false);
+    projection();
+  }
   const resize = new ResizeObserver(() => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height) return;
     const first = layout.width === 1;
-    layout = { width, height };
-    renderer.setSize(width, height, false);
+    size(width, height);
     if (first && previousView) fit();
-    else { projection(); redraw(); }
+    else redraw();
   });
   resize.observe(canvas);
   controls.addEventListener("change", redraw);
@@ -214,6 +218,13 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
       return { triangles, notes: [...new Set(notes)], width: extent.isEmpty() ? 0 : extent.max.x - extent.min.x, furnitureBounds };
     },
     fit,
+    size,
+    capture() {
+      renderer.render(scene, camera);
+      return new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => {
+        if (blob?.size) resolve(blob); else reject(new Error("The browser couldn't capture the 3D view."));
+      }, "image/png"));
+    },
     walk(pose: WalkPose, yaw: number, pitch: number, eye: number) {
       walking = true;
       controls.enabled = false;
@@ -260,18 +271,33 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
       } else return false;
       controls.update(); redraw(); return true;
     },
-    dispose() {
+    dispose(releaseContext = false) {
       if (frame) cancelAnimationFrame(frame);
       resize.disconnect(); controls.dispose();
       canvas.removeEventListener("webglcontextlost", onLost);
       for (const { group } of [...levels.values(), ...roofs.values()]) release(group);
       materials.forEach((material) => material.dispose());
       renderer.dispose();
+      if (releaseContext) renderer.forceContextLoss();
     },
   };
 }
 
-export default function CustomViewport({ design, mode, floor, spread, shadows, stairs }: { design: BuildingDocument; stairs: StairConnection[] } & View) {
+export async function renderStudioImage(design: BuildingDocument, view: View, stairs: StairConnection[]) {
+  const canvas = document.createElement("canvas");
+  const controller = viewport(canvas, () => {});
+  if (!controller) throw new Error("WebGL 2 is unavailable for 3D exports.");
+  try {
+    controller.size(1000, 660);
+    const result = controller.update(design, view, stairs);
+    if (!result.triangles) throw new Error("Draw a wall or room before exporting 3D.");
+    return await controller.capture();
+  } finally { controller.dispose(true); }
+}
+
+export default function CustomViewport({ design, mode, floor, spread, shadows, stairs, captureRef }: {
+  design: BuildingDocument; stairs: StairConnection[]; captureRef: RefObject<(() => Promise<Blob>) | null>;
+} & View) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<ReturnType<typeof viewport>>(null);
   const walkButton = useRef<HTMLButtonElement>(null);
@@ -306,6 +332,13 @@ export default function CustomViewport({ design, mode, floor, spread, shadows, s
       setGeometryError("");
     } catch (error) { setGeometryError(error instanceof Error ? error.message : "The model can't currently be displayed."); }
   }, [state, design, mode, floor, spread, shadows, stairs, walking]);
+
+  useEffect(() => {
+    const controller = live.current;
+    if (state !== "ready" || !controller || !summary.triangles || geometryError) return;
+    captureRef.current = controller.capture;
+    return () => { captureRef.current = null; };
+  }, [state, summary.triangles, geometryError, captureRef]);
 
   return <div className="drafting-3d">
     <div className="drafting-3d-scene">

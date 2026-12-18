@@ -65,6 +65,7 @@ test("each preset preserves room allocation, options and stable portable data", 
   }
   expect(() => parseDocument('{"schemaVersion":50}')).toThrow(/version/);
   expect(() => parseDocument('{"schemaVersion":1,"__proto__":{}}')).toThrow(/fields/);
+  expect(() => parseDocument(serializeDocument({ ...blankBuilding(), name: "Invalid\u0001text" }))).toThrow(/control character/);
 });
 
 test("guided normal and exploded models use the canonical wall and aperture dimensions", () => {

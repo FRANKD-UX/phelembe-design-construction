@@ -18,6 +18,12 @@ function list(value: unknown, limit: number) {
 
 function text(value: unknown, max: number, empty = false) {
   if (typeof value !== "string" || (!empty && !value.trim()) || value.length > max) fail(`Invalid project text (maximum ${max} characters).`);
+  for (const character of value) {
+    const code = character.codePointAt(0)!;
+    if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || (code >= 0xd800 && code <= 0xdfff) || code === 0xfffe || code === 0xffff) {
+      fail("Project text contains an unsupported control character.");
+    }
+  }
 }
 
 function id(value: unknown): asserts value is string {

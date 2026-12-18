@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
 import dynamic from "next/dynamic";
 import { Armchair, DoorOpen, Hand, MousePointer2, PenTool, Ruler, Scan, Square, Trash2, Grid2X2, Minus, Plus, Waypoints, StepForward } from "lucide-react";
 import { addOpening, deleteSelection, drawWall, levelDiagnostics, rectangle, setVertices, type Selection } from "../../lib/studio/commands";
@@ -13,17 +13,21 @@ import { parseDocument, serializeDocument } from "../../lib/studio/validation";
 import { appendFloor, buildingStairs, removeFloor } from "../../lib/studio/storeys";
 import { furnitureWarnings } from "../../lib/studio/furniture";
 import { initialConfig } from "../../lib/house";
+import { whatsapp } from "../../lib/site";
+import { openProjectDatabase, restoreLocalProject, saveLocalProject } from "../../lib/studio/library";
+import { disclaimer, downloadBlob, projectFilename, projectSummary, quoteForProject } from "../../lib/studio/project-summary";
 import { Inspector, Numeric } from "./inspector";
 import { fitPlan, PlanEditor, zoomPlan, type Tool } from "./plan-editor";
 import type { ViewMode } from "./custom-viewport";
 import { RoofTools, StairTools, StoreyTools } from "./structure-tools";
+import { ProjectLibrary } from "./project-library";
 import styles from "./workspace.module.css";
 
 const CustomViewport = dynamic(() => import("./custom-viewport"), { ssr: false, loading: () => <p role="status">Opening 3D preview…</p> });
 const FurnitureTools = dynamic(() => import("./furniture-tools"), { ssr: false, loading: () => <p role="status">Opening furniture catalogue…</p> });
+const ExportTools = dynamic(() => import("./export-tools"), { ssr: false, loading: () => <p role="status">Preparing plan sheets…</p> });
 const viewModes: ViewMode[] = ["Exterior", "Dollhouse", "Roof hidden", "Cutaway", "Top", "Front", "Rear", "Left", "Right", "Exploded"];
 
-export const disclaimer = "This design is a conceptual visualisation intended for planning and consultation. It is not a certified architectural drawing, structural engineering design, or approved construction plan. Professional assessment and applicable approvals are required before construction.";
 const tools = [
   ["select", "Select", MousePointer2, "V"], ["pan", "Pan", Hand, "H"], ["rectangle", "Draw room", Square, "R"], ["polygon", "Polygon room", PenTool, "P"], ["wall", "Draw wall", Waypoints, "W"],
   ["door", "Add door", DoorOpen, "D"], ["window", "Add window", Grid2X2, "G"], ["stair", "Add stairs", StepForward, "S"], ["furniture", "Furniture", Armchair, "F"], ["measure", "Measure", Ruler, "M"], ["delete", "Delete", Trash2, "X"],
@@ -42,17 +46,7 @@ const instructions: Record<Tool, string> = {
 const doorTypes: OpeningType[] = ["Single door", "Double door", "Sliding door", "Garage door"];
 const windowTypes: OpeningType[] = ["Window", "Wide window", "Full-height glazing"];
 
-function downloadProject(document: BuildingDocument) {
-  const filename = document.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "design";
-  const href = URL.createObjectURL(new Blob([serializeDocument(document)], { type: "application/json" }));
-  const anchor = window.document.createElement("a");
-  anchor.href = href;
-  anchor.download = `${filename}.phelembe.json`;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(href), 1000);
-}
-
-export default function CustomDesign({ initial }: { initial: BuildingDocument }) {
+export default function CustomDesign({ initial, restore }: { initial: BuildingDocument; restore: boolean }) {
   const [history, setHistory] = useState(() => startHistory(initial));
   const [activeFloor, setActiveFloor] = useState(initial.levels[0].id);
   const [tool, setTool] = useState<Tool>("select");
@@ -75,7 +69,15 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
   const [door, setDoor] = useState<OpeningType>("Single door");
   const [windowType, setWindowType] = useState<OpeningType>("Window");
   const [message, setMessage] = useState({ text: "", error: false });
+  const [db, setDb] = useState<IDBDatabase | null>(null);
+  const [storage, setStorage] = useState("Opening local storage…");
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [showExports, setShowExports] = useState(false);
+  const [showQuotation, setShowQuotation] = useState(false);
+  const [quoteDraft, setQuoteDraft] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const touched = useRef(false);
+  const captureRef = useRef<(() => Promise<Blob>) | null>(null);
   const document = history.present;
   const level = document.levels.find(({ id }) => id === activeFloor) ?? document.levels[0];
   const floors = useMemo(() => [...document.levels].sort((a, b) => a.elevation - b.elevation), [document.levels]);
@@ -91,11 +93,40 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
   const diagnostics = useMemo(() => levelDiagnostics(level), [level]);
   const schedule = useMemo(() => roomSchedule(level), [level]);
   const area = schedule.reduce((sum, item) => sum + item.area, 0);
-  const buildingArea = useMemo(() => document.levels.reduce((sum, floor) => sum + roomSchedule(floor).reduce((area, room) => area + room.area, 0), 0), [document.levels]);
+  const summary = useMemo(() => projectSummary(document), [document]);
+
+  useEffect(() => {
+    let live = true;
+    let opened: IDBDatabase | null = null;
+    void (async () => {
+      try {
+        const database = await openProjectDatabase();
+        if (!live) { database.close(); return; }
+        opened = database;
+        const last = restore ? await restoreLocalProject(database) : null;
+        if (!live) return;
+        if (last && !touched.current) {
+          setHistory(startHistory(last)); setActiveFloor(last.levels[0].id); setView(fitPlan(last.levels[0]));
+          setMessage({ text: "Local working session restored.", error: false });
+        }
+        setDb(database);
+      } catch { if (live) setStorage("Local storage is unavailable. Your current design is in memory; export a project file to keep it."); }
+    })();
+    return () => { live = false; opened?.close(); };
+  }, [restore]);
+
+  useEffect(() => {
+    if (!db) return;
+    let live = true;
+    saveLocalProject(db, document).then(() => { if (live) setStorage("Autosaved on this device."); }, () => {
+      if (live) setStorage("Autosave failed. Your current design is in memory; export a project file to keep it.");
+    });
+    return () => { live = false; };
+  }, [db, document]);
 
   function announce(text: string, error = false) { setMessage({ text, error }); }
   function apply(text: string, operation: (document: BuildingDocument) => BuildingDocument) {
-    try { setHistory(commit(history, operation)); announce(text); return true; }
+    try { setHistory(commit(history, operation)); touched.current = true; setQuoteDraft(null); announce(text); return true; }
     catch (error) { announce(error instanceof Error ? error.message : "This edit could not be applied.", true); return false; }
   }
   function change(text: string, operation: (level: Level) => Level) {
@@ -125,9 +156,11 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
   function travel(forward: boolean) {
     if (!(forward ? history.future : history.past).length) return;
     setHistory(forward ? redo(history) : undo(history)); setSelections([]); setDraft([]);
+    setQuoteDraft(null);
     announce(forward ? "Edit redone." : "Edit undone.");
   }
   function replace(next: BuildingDocument) {
+    touched.current = true; setQuoteDraft(null);
     setHistory(startHistory(next)); setActiveFloor(next.levels[0].id); setView(fitPlan(next.levels[0])); setSelections([]); activate("select");
   }
   function discardOkay() {
@@ -136,6 +169,11 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
   function openSample() {
     if (!discardOkay()) return;
     replace(quickDocument(initialConfig, makeId(), date())); announce("Three-bedroom template opened.");
+  }
+  async function saveProject() {
+    if (!db) { announce("Local storage is unavailable. Download a project file to keep your design.", true); return; }
+    try { await saveLocalProject(db, document); setStorage("Saved on this device."); announce("Project saved locally."); }
+    catch { setStorage("Save failed. Your current design is in memory; export a project file to keep it."); }
   }
   async function importFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -197,7 +235,6 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
   }
   const drawing = tool === "rectangle" || tool === "polygon" || tool === "wall";
   const placingOpening = tool === "door" || tool === "window";
-  const rooms = document.levels.flatMap((floor) => floor.rooms);
 
   return <section className={`${styles.workspace} ${expanded ? styles.expanded : ""}`} aria-label="Custom Design workspace" onKeyDown={shortcuts}>
     <div className="drafting-heading"><div><p>Custom Design</p><h2>{document.name}</h2></div>
@@ -205,12 +242,35 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
     <div className="drafting-toolbar" role="group" aria-label="Project actions">
       <button onClick={() => { if (discardOkay()) { replace(blankBuilding()); announce("Blank design opened."); } }}>New design</button>
       <button onClick={openSample}>Open template</button>
+      <button disabled={!db} onClick={() => void saveProject()}>Save project</button>
+      <button disabled={!db} aria-expanded={showLibrary} onClick={() => setShowLibrary(!showLibrary)}>Open projects</button>
       <button onClick={() => file.current?.click()}>Import project</button>
-      <button onClick={() => { downloadProject(document); announce("Project file downloaded."); }}>Export project</button>
+      <button onClick={() => {
+        const blob = new Blob([serializeDocument(document)], { type: "application/json" });
+        if (blob.size > limits.fileBytes) { announce("This project exceeds the portable file limit of 2 MB. Reduce its entity count before exporting.", true); return; }
+        downloadBlob(blob, `${projectFilename(document.name)}.phelembe.json`); announce("Project file downloaded.");
+      }}>Export project</button>
+      <button aria-expanded={showExports} onClick={() => setShowExports(!showExports)}>Plans and design pack</button>
       <input type="file" ref={file} hidden accept=".json,application/json" onChange={importFile} />
       <button disabled={!history.past.length} onClick={() => travel(false)}>Undo</button>
       <button disabled={!history.future.length} onClick={() => travel(true)}>Redo</button>
     </div>
+    <p className="drafting-message" role="status">{storage}</p>
+    {showLibrary && db && <ProjectLibrary db={db} current={document.id} open={(next) => {
+      replace(next); setShowLibrary(false); announce("Saved project opened.");
+    }} deleted={(id) => { if (id === document.id) replace(blankBuilding()); }} />}
+    <details className="drafting-schedule">
+      <summary>Project name and notes</summary>
+      <form className="drafting-form-wrap" key={`${document.id}/${document.name}/${document.notes}`} onSubmit={(event) => {
+        event.preventDefault(); const fields = new FormData(event.currentTarget);
+        apply("Project details updated.", (previous) => ({ ...previous, name: String(fields.get("name")).trim(), notes: String(fields.get("notes")) }));
+      }}>
+        <label>Project name<input name="name" required maxLength={120} defaultValue={document.name} /></label>
+        <label>Customer notes<textarea name="notes" rows={3} maxLength={4000} defaultValue={document.notes} /></label>
+        <button>Apply project details</button>
+      </form>
+    </details>
+    {showExports && <ExportTools key={document.id} design={document} active={level.id} stairs={stairs} spread={spread} captureRef={captureRef} />}
     <div className="drafting-layout">
       <details className="drafting-tools" open>
         <summary>Drawing tools</summary>
@@ -258,7 +318,7 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
           onFurnitureMove={(id, position) => change("Furniture moved.", (current) => ({ ...current, furniture: current.furniture.map((item) => item.id === id ? { ...item, position } : item) }))}
           onVertex={(id, point) => { if (!samePoint(level.vertices.find((vertex) => vertex.id === id)!, point)) change("Shared vertex moved.", (current) => setVertices(current, new Map([[id, point]]))); }}
           onMeasure={(distance) => announce(`Measured distance: ${metres(distance).toFixed(2)} m.`)} />}
-        {display !== "plan" && <CustomViewport design={document} mode={camera} floor={level.id} spread={spread} shadows={shadows} stairs={stairs} />}
+        {display !== "plan" && <CustomViewport design={document} mode={camera} floor={level.id} spread={spread} shadows={shadows} stairs={stairs} captureRef={captureRef} />}
         </div>
         {display !== "3d" && <p id="drafting-instructions">{instructions[tool]}</p>}
         {display !== "3d" && draft.length > 0 && <div className="drafting-toolbar">
@@ -305,7 +365,7 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
     </div>
     <div className="drafting-status" aria-label="Draft status">
       <span>{level.name}</span><span>Zoom: {Math.round(15000 / view.width * 100)}%</span><span>Grid: {grid ? `${grid} mm` : "off"}</span>
-      <span>Floor area: {area.toFixed(2)} m²</span><span>Total room area: {buildingArea.toFixed(2)} m²</span><span>Footprint: {diagnostics.footprint.toFixed(2)} m²</span>
+      <span>Floor area: {area.toFixed(2)} m²</span><span>Total room area: {summary.area.toFixed(2)} m²</span><span>Footprint: {diagnostics.footprint.toFixed(2)} m²</span>
       <span>{diagnostics.messages.length ? diagnostics.messages.join(" · ") : level.walls.length ? "Geometry valid" : "Blank plan"}</span>
       {floorOverlap && <span>Floor elevations or slabs overlap.</span>}
       {stairs.filter(({ issue }) => issue).map(({ stair, issue }) => <span key={stair.id}>{issue}</span>)}
@@ -324,8 +384,14 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
     {schedule.length > 0 && <details className="drafting-schedule"><summary>Room schedule ({schedule.length})</summary>
       <ul>{schedule.map((room) => <li key={room.id}><span>{room.name}</span><span>{room.area.toFixed(2)} m²</span></li>)}</ul>
       <p>Areas use wall centre lines.</p></details>}
-    <details className="drafting-schedule"><summary>Quotation summary</summary>
-      <p>{document.levels.length} storeys · {rooms.filter(({ type }) => type === "Bedroom" || type === "Main bedroom").length} bedrooms · {rooms.filter(({ type }) => type === "Bathroom" || type === "En-suite").length} bathrooms · {rooms.length} rooms · {buildingArea.toFixed(2)} m²</p>
+    <details className="drafting-schedule" onToggle={(event) => setShowQuotation(event.currentTarget.open)}><summary>Quotation summary</summary>
+      <p>{summary.floors.length} storeys · {summary.beds} bedrooms · {summary.baths} bathrooms · {summary.rooms} rooms · {summary.area.toFixed(2)} m²</p>
+      {showQuotation && <div className="drafting-form-wrap drafting-quote">
+        <label>Review WhatsApp quotation message<textarea rows={8} maxLength={5200} value={quoteDraft ?? quoteForProject(document)} onChange={(event) => setQuoteDraft(event.target.value)} /></label>
+        <p>Download the design pack first, then manually attach the PDF or project file in WhatsApp. Opening WhatsApp only carries the message text.</p>
+        <div className="actions"><button onClick={() => setShowExports(true)}>Show design pack downloads</button>
+          <a className="button whatsapp" href={whatsapp(quoteDraft ?? quoteForProject(document))} target="_blank" rel="noopener noreferrer">Open WhatsApp quotation</a></div>
+      </div>}
     </details>
     {diagnostics.messages.includes("Unlabelled enclosed spaces") && <button type="button" onClick={() => change("Enclosed rooms detected.", (current) => discoverRooms(current))}>Detect enclosed rooms</button>}
     <p className="studio-disclaimer">{disclaimer}</p>

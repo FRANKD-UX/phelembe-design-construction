@@ -45,6 +45,7 @@ export function HouseStudio() {
   const [mode, setMode] = useState<(typeof modes)[number]["value"]>("3d");
   const [custom, setCustom] = useState<BuildingDocument | null>(null);
   const [customActive, setCustomActive] = useState(false);
+  const [restoreCustom, setRestoreCustom] = useState(true);
   const model = useMemo(() => quickDocument(config), [config]);
   function update<K extends keyof HouseConfig>(key: K, value: HouseConfig[K]) {
     setConfig((previous) => ({ ...previous, [key]: value }));
@@ -78,12 +79,13 @@ export function HouseStudio() {
       <Options label="Lighting" options={["Day", "Night"] as const} value={config.lighting} change={(value) => update("lighting", value)} />
       <button type="button" className="button outline studio-quote" onClick={() => {
         if (custom && !window.confirm("Replace the current custom workspace with this Quick Design floor plan?")) return;
+        setRestoreCustom(false);
         setCustom(quickDocument(config, makeId(), date()));
         setCustomActive(true);
       }}>Customise this floor plan</button>
       <a className="button whatsapp studio-quote" href={whatsapp(quoteMessage(config))}><WhatsApp /> Request a Studio Quote</a>
     </section>
   </div>}
-  {custom && <div hidden={!customActive}><CustomDesign key={custom.id} initial={custom} /></div>}
+  {custom && <div hidden={!customActive}><CustomDesign key={custom.id} initial={custom} restore={restoreCustom} /></div>}
   </>;
 }

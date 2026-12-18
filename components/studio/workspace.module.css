@@ -72,6 +72,17 @@
 .workspace :global(.drafting-schedule) ul { list-style: none; padding: 0; margin: 0 10px; }
 .workspace :global(.drafting-schedule) li { display: flex; justify-content: space-between; gap: 5px; border-bottom: 1px solid var(--line); padding: 5px 0; }
 .workspace :global(.drafting-schedule) p, .workspace :global(.studio-disclaimer) { padding: 8px 10px; margin: 0; }
+.workspace :global(.drafting-library), .workspace :global(.drafting-export) { padding: 8px 10px; border-block: 1px solid var(--line); }
+.workspace :global(.drafting-library) ul { list-style: none; padding: 0; }
+.workspace :global(.drafting-library) li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.workspace :global(.drafting-library) li > div { min-width: 0; overflow-wrap: anywhere; }
+.workspace :global(.drafting-library) img { max-width: 100%; height: auto; }
+.workspace :global(.drafting-empty-preview) { display: grid; place-items: center; min-width: 110px; min-height: 65px; background: var(--ivory); }
+.workspace :global(.drafting-export) p { padding: 8px 0; }
+.workspace :global(.drafting-export) figure { max-width: 680px; border: 1px solid var(--line); }
+.workspace :global(.drafting-export) figure > svg { display: block; width: 100%; height: auto; }
+.workspace :global(.drafting-quote) textarea { width: 100%; display: block; }
+.workspace :global(.drafting-quote) > p { padding: 0; }
 .workspace :global(.studio-disclaimer) { border-top: 1px solid var(--line); }
 @media (max-width: 880px) {
   .workspace :global(.drafting-visuals)[data-split="true"] { grid-template-columns: minmax(0, 1fr); }

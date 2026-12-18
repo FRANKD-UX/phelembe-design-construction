@@ -9,5 +9,5 @@
 | HS-04 — Storeys, stairs and roofs | Passed | Connected floors, real stairwell cuts and four roof types; 32 passing checks. |
 | HS-05 — Furniture | Passed | 34 procedural objects; editable, synchronized geometry and placement warnings. |
 | HS-06 — Walkthrough | Passed | Walk through doors, collide with walls and reach an upper slab; 39 passing checks. |
-| HS-07 — Local library and export | Pending | Persistence and portable round trip, files and quotation. |
+| HS-07 — Local library and export | Passed | IndexedDB restore, exact JSON round trip, SVG/PNG/PDF and reviewable quotation; 44 passing checks. |
 | HS-08 — Release verification | Pending | Automated scenarios, visual, accessibility, performance and Pages checks. |

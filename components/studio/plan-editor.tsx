@@ -21,6 +21,13 @@ export function zoomPlan(view: ViewBox, factor: number, focus = { x: view.x + vi
 }
 const points = (list: Point[]) => list.map(({ x, y }) => `${x},${y}`).join(" ");
 
+export function StairDrawing({ level, stairs }: { level: string; stairs: StairConnection[] }) {
+  return stairs.map(({ stair, layout, source }) => layout && <g data-stair={stair.id} key={stair.id} pointerEvents="none" fill="none" stroke="#70191d">
+    {layout.footprints.map((polygon, index) => <polygon key={index} points={points(polygon)} strokeWidth="1.6" strokeDasharray={source === level ? undefined : "5 4"} vectorEffect="non-scaling-stroke" />)}
+    {source === level && layout.steps.map(({ polygon }, index) => <line key={index} x1={polygon[0].x} y1={polygon[0].y} x2={polygon[1].x} y2={polygon[1].y} strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
+  </g>);
+}
+
 export function PlanDrawing({ level, selections = [], labelSize = 200, loose = [], furnitureAlerts = [], showDimensions = true, handles = false }: {
   level: Level; selections?: Selection[]; labelSize?: number; loose?: string[]; furnitureAlerts?: string[]; showDimensions?: boolean; handles?: boolean;
 }) {
@@ -243,10 +250,7 @@ export function PlanEditor(props: PlanProps) {
     {moveFurniture && level.furniture.filter(({ id }) => id === moveFurniture.id).map((item) => <polygon key={item.id}
       points={points(furnitureFootprint({ ...item, position: moveFurniture.point }))} fill="#dab6a6" fillOpacity=".5" stroke="#70191d"
       strokeWidth="2" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" pointerEvents="none" />)}
-    {stairs.map(({ stair, layout, source }) => layout && <g data-stair={stair.id} key={stair.id} pointerEvents="none" fill="none" stroke="#70191d">
-      {layout.footprints.map((polygon, index) => <polygon key={index} points={points(polygon)} strokeWidth="1.6" strokeDasharray={source === level.id ? undefined : "5 4"} vectorEffect="non-scaling-stroke" />)}
-      {source === level.id && layout.steps.map(({ polygon }, index) => <line key={index} x1={polygon[0].x} y1={polygon[0].y} x2={polygon[1].x} y2={polygon[1].y} strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
-    </g>)}
+    <StairDrawing level={level.id} stairs={stairs} />
     {trail.length > 0 && <polyline points={points(tool === "rectangle" && trail.length === 4 ? [...trail, trail[0]] : trail)} fill="none"
       stroke="#70191d" strokeDasharray="5 3" strokeWidth="2" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
     {tool === "measure" && trail.length === 2 && <text x={(trail[0].x + trail[1].x) / 2} y={(trail[0].y + trail[1].y) / 2 - 100}
