@@ -33,7 +33,7 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     await expect(page.getByRole("heading", { name: "House Studio", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Reset camera" })).toBeVisible();
     await checkPage(page);
-    await page.getByRole("button", { name: "Floor Plan" }).click();
+    await page.getByRole("group", { name: "Visualisation mode" }).getByRole("button", { name: "Floor Plan", exact: true }).click();
     await expect(page.getByRole("img", { name: "Ground floor conceptual plan" })).toBeVisible();
     await checkPage(page);
     if (mobile) await page.getByRole("button", { name: "Open menu" }).click();
@@ -105,7 +105,7 @@ test("configuration changes the render and stays in sync with plan, exploded vie
   await renderedChange(() => model.press("ArrowRight"));
   await renderedChange(() => page.getByRole("button", { name: "Exploded View" }).click());
   await expect(model).toHaveAccessibleName("Exploded structural model");
-  await page.getByRole("button", { name: "Floor Plan" }).click();
+  await page.getByRole("group", { name: "Visualisation mode" }).getByRole("button", { name: "Floor Plan", exact: true }).click();
   await expect(page.locator("[data-room^=Bedroom]")).toHaveCount(5);
   await expect(page.getByRole("img", { name: "Upper floor conceptual plan" })).toBeVisible();
   const link = await page.getByRole("link", { name: "Request a Studio Quote" }).getAttribute("href");

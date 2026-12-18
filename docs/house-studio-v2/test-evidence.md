@@ -14,3 +14,9 @@ Node 22.23.4, npm 10.9.9, Chromium 160.0.8195.19 (Playwright 1.66.0, software We
 | `NEXT_PUBLIC_BASE_PATH=/phelembe-design-construction npm test` | 10 passed (28.3s); navigation and responsive layouts at 320–1440px, hero, lightbox, preset/3D/plan/quote synchronization and WebGL fallback |
 
 Baseline captures at 1440 × 1000 (`prefers-reduced-motion: reduce`): `/tmp/opencode/phelembe-v2/baseline-home.png` and `/tmp/opencode/phelembe-v2/baseline-quick.png`. The export contained 1.2 MiB of static chunks on disk; this is not a measurement of page transfer size.
+
+## HS-01
+
+- ESLint, TypeScript, GitHub Pages build and export validation passed.
+- Pages Playwright: 16 passed (1.5m), including all ten baseline regressions, five pure/model/mesh tests and the browser conversion/undo/redo test. The first run exposed an ambiguous text selector (`Floor Plan` also matches `Customise this floor plan`); existing assertions now select the exact button in the visualisation controls.
+- Reviewed `/tmp/opencode/phelembe-v2/hs01-quick.png` against the baseline. The guided composition is retained; the additional mode and conversion controls take more space and segmented side walls show minor seams. The HS-01 capture uses the dev server, which includes a development indicator.

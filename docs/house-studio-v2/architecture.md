@@ -39,3 +39,11 @@ Drafting commands ─────> BuildingDocument <── validated local impo
 ## Testing strategy
 
 Retain existing Playwright regressions; add domain tests for graph integrity, conversion, geometry and history, and browser tests against the Pages export as workspace workflows land. Assert generated dimensions and aperture intervals directly. Capture comparable website screenshots. Measure load, geometry, response and rendering on a representative fixture before setting verified limits. Build, validate export and rerun regressions at each gate.
+
+## HS-01 implementation
+
+`lib/studio/document.ts` is the canonical v1 contract. The source floor of a stair is its parent level, and an opening offset is measured from the wall's start vertex. Room boundaries are closed implicitly, ordered by vertex ID references. Plan +Y maps to Three.js +Z, and positive shoelace area is clockwise on screen. Room schedules use wall-centre-line area in square metres. Material references are stable palette IDs.
+
+`topology.ts` splits new walls and their neighbours at intersections. Existing walls take precedence in coincident stretches, keep their original ID on the first piece, and move attached openings to the new segment only when the aperture fits. Half-edge traversal finds enclosed boundaries; separately named overlapping or crossing polygons fail validation. `history.ts` holds up to 40 previous validated snapshots with structural sharing, and validation errors do not add history entries. `validation.ts` accepts only the version 1 shape, refuses unknown versions and fields, and writes JSON with stable object key order while preserving array order. There is no earlier on-disk schema to migrate.
+
+`presets.ts` keeps the legacy room allocation as a generator input. Quick Design's SVG, structural meshes and exploded view now consume its `BuildingDocument`. Quick-specific decorative geometry is presentation-only. “Customise this floor plan” forks the same design into independent, editable local history; changing it does not change the guided controls.

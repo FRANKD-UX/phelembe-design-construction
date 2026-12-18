@@ -6,10 +6,11 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Minus, Plus, RotateCcw, RotateCw, Scan } from "lucide-react";
 import { asset } from "../lib/site";
-import type { HouseModel } from "../lib/house";
+import type { BuildingDocument } from "../lib/studio/document";
+import { bounds } from "../lib/studio/planar";
 import { createHouse, disposeHouse } from "../lib/house-geometry";
 
-export type ViewProps = { model: HouseModel; exploded: boolean; showPlan: () => void };
+export type ViewProps = { model: BuildingDocument; exploded: boolean; showPlan: () => void };
 type CameraAction = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
 
 function createViewport(canvas: HTMLCanvasElement, onLost: () => void) {
@@ -61,18 +62,19 @@ function createViewport(canvas: HTMLCanvasElement, onLost: () => void) {
   canvas.addEventListener("webglcontextlost", onLost);
 
   return {
-    update(model: HouseModel, exploded: boolean) {
+    update(model: BuildingDocument, exploded: boolean) {
       if (house) {
         scene.remove(house);
         disposeHouse(house);
       }
       house = createHouse(model, exploded);
       scene.add(house);
-      const night = model.lighting === "Night";
+      const night = model.settings.lighting === "Night";
       scene.background = new T.Color(night ? "#282430" : "#e4d7c7");
       ambient.intensity = night ? .65 : 2;
       sun.intensity = night ? .45 : 2.8;
-      const nextMarker = `${model.width}/${model.storeys}/${model.roof}/${exploded}`;
+      const { width } = bounds(model.levels[0].vertices);
+      const nextMarker = `${width}/${model.levels.length}/${model.roofs[0]?.type}/${exploded}`;
       if (marker !== nextMarker) reset();
       else render();
       marker = nextMarker;

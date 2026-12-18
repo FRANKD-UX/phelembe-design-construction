@@ -1,9 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Box, Layers3, Ruler } from "lucide-react";
-import { finishes, houseModel, initialConfig, quoteMessage, type HouseConfig } from "../lib/house";
+import { finishes, initialConfig, quoteMessage, type HouseConfig } from "../lib/house";
+import { blankBuilding, date, makeId, type BuildingDocument } from "../lib/studio/document";
+import { quickDocument } from "../lib/studio/presets";
 import { whatsapp } from "../lib/site";
 import { WhatsApp } from "./brand-icons";
 import { FloorPlan } from "./floor-plan";
@@ -11,6 +13,11 @@ import { FloorPlan } from "./floor-plan";
 const HouseViewport = dynamic(() => import("./house-viewport"), {
   ssr: false,
   loading: () => <div className="viewport-wrap"><p className="viewer-notice" role="status">Loading the 3D model…</p></div>,
+});
+
+const CustomDesign = dynamic(() => import("./studio/custom-design"), {
+  ssr: false,
+  loading: () => <p role="status">Opening the drafting workspace…</p>,
 });
 
 const modes = [
@@ -36,12 +43,22 @@ function Options<T extends string | number>({ label, options, value, change }: {
 export function HouseStudio() {
   const [config, setConfig] = useState(initialConfig);
   const [mode, setMode] = useState<(typeof modes)[number]["value"]>("3d");
-  const model = houseModel(config);
+  const [custom, setCustom] = useState<BuildingDocument | null>(null);
+  const [customActive, setCustomActive] = useState(false);
+  const model = useMemo(() => quickDocument(config), [config]);
   function update<K extends keyof HouseConfig>(key: K, value: HouseConfig[K]) {
     setConfig((previous) => ({ ...previous, [key]: value }));
   }
 
-  return <div className="studio-grid">
+  return <>
+  <div className="mode-buttons studio-design-modes" role="group" aria-label="Design mode">
+    <button type="button" aria-pressed={!customActive} onClick={() => setCustomActive(false)}>Quick Design</button>
+    <button type="button" aria-pressed={customActive} onClick={() => {
+      setCustom(custom ?? blankBuilding());
+      setCustomActive(true);
+    }}>Custom Design</button>
+  </div>
+  {!customActive && <div className="studio-grid">
     <section className="studio-view" aria-label="House visualisation">
       <div className="mode-buttons" role="group" aria-label="Visualisation mode">
         {modes.map(({ value, label, icon: Icon }) => <button key={value} type="button" aria-pressed={mode === value}
@@ -59,7 +76,14 @@ export function HouseStudio() {
       <Options label="Roof" options={["Flat", "Pitched"] as const} value={config.roof} change={(value) => update("roof", value)} />
       <Options label="Exterior finish" options={Object.keys(finishes) as HouseConfig["finish"][]} value={config.finish} change={(value) => update("finish", value)} />
       <Options label="Lighting" options={["Day", "Night"] as const} value={config.lighting} change={(value) => update("lighting", value)} />
+      <button type="button" className="button outline studio-quote" onClick={() => {
+        if (custom && !window.confirm("Replace the current custom workspace with this Quick Design floor plan?")) return;
+        setCustom(quickDocument(config, makeId(), date()));
+        setCustomActive(true);
+      }}>Customise this floor plan</button>
       <a className="button whatsapp studio-quote" href={whatsapp(quoteMessage(config))}><WhatsApp /> Request a Studio Quote</a>
     </section>
-  </div>;
+  </div>}
+  {custom && <div hidden={!customActive}><CustomDesign key={custom.id} initial={custom} /></div>}
+  </>;
 }
