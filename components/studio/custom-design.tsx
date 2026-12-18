@@ -79,7 +79,7 @@ export default function CustomDesign({ initial }: { initial: BuildingDocument })
   const document = history.present;
   const level = document.levels.find(({ id }) => id === activeFloor) ?? document.levels[0];
   const floors = useMemo(() => [...document.levels].sort((a, b) => a.elevation - b.elevation), [document.levels]);
-  const stairs = useMemo(() => buildingStairs(document), [document]);
+  const stairs = useMemo(() => buildingStairs({ levels: document.levels }), [document.levels]);
   const furnitureAlerts = useMemo(() => furnitureWarnings(level), [level]);
   const selection = selections.at(-1);
   const selectedFurniture = selection?.kind === "furniture" ? selection.id : undefined;

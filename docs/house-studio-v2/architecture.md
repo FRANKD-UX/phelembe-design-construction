@@ -69,3 +69,9 @@ Flat roofs use the enclosed projection; rectangular gable, shed and hip roofs de
 ## HS-05 interiors
 
 `catalogue.ts` defines 34 conceptual objects and reuses normalized primitives for frames, upholstered forms, shelves, fixtures and appliances. A document holds each object's catalogue identity, dimensions, centre, rotation and finish. One transform in `furniture.ts` maps both the SVG footprint and the 3D component polygons. The viewport batches the solids by floor and material. The inspector supports precise edits, palette or custom colour, duplication and deletion; drag is a single history transaction on pointer release. Placement checks compare rotated footprints against the enclosing face, wall footprints and other objects. Warnings remain attached to the objects, which are still editable and renderable.
+
+## HS-06 walkthrough
+
+The first-person engine builds a uniform spatial index of wall candidates from the same graph and apertures as the 3D mesh. Movement is subdivided into at most 55 mm steps (with wall sliding by axis), and the collision cylinder must fit through a floor-level door with jamb and head clearance. A support check uses enclosed floor polygons minus incoming stairwells, and the exact procedural stair treads, to choose a reachable elevation. Spawn uses a tested interior candidate on the selected floor and falls back to orbit when it cannot find one. First-person camera transform is separate from the design and has no persistence or network dependency.
+
+Controls load on demand and attach to the focusable 3D canvas. Movement scheduling stops when keys are released or focus leaves; reduced-motion settings use deliberate steps instead of held-key animation. Mouse and touch drag change view direction, on-screen buttons cover movement and turning, and the normal orbit controls are restored on exit.

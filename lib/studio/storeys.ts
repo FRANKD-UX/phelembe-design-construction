@@ -98,7 +98,7 @@ export function checkStair(source: Level, destination: Level, stair: Stair) {
 
 function containsInAnyFace(faces: Point[][], point: Point) { return faces.some((face) => contains(face, point, false)); }
 
-export function buildingStairs(document: BuildingDocument) {
+export function buildingStairs(document: Pick<BuildingDocument, "levels">) {
   const levels = new Map(document.levels.map((level) => [level.id, level]));
   return document.levels.flatMap((source) => source.stairs.map((stair) => {
     const destination = levels.get(stair.destination);

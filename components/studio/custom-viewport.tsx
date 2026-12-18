@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { metres, type BuildingDocument, type Level, type Roof } from "../../lib/studio/document";
 import { levelMesh, roofMesh, type MeshPart } from "../../lib/studio/mesh";
 import type { StairConnection } from "../../lib/studio/storeys";
+import type { WalkPose } from "../../lib/studio/walkthrough";
+
+const WalkthroughControls = dynamic(() => import("./walkthrough-controls"), { ssr: false, loading: () => <p role="status">Preparing first-person controls…</p> });
 
 export const viewModes = ["Exterior", "Dollhouse", "Roof hidden", "Cutaway", "Top", "Front", "Rear", "Left", "Right", "Exploded"] as const;
 export type ViewMode = typeof viewModes[number];
@@ -35,7 +39,9 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.bias = -.0007;
   const fill = new T.PointLight("#ffd6b0", 16, 25);
-  scene.add(daylight, sun, sun.target, fill);
+  const walkLight = new T.PointLight("#ffe8ce", 6, 10);
+  walkLight.visible = false;
+  scene.add(daylight, sun, sun.target, fill, walkLight);
   const materials = new Map<string, T.MeshStandardMaterial>();
   const levels = new Map<string, CachedLevel>();
   const roofs = new Map<string, CachedRoof>();
@@ -43,6 +49,7 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
   let previousView: ViewMode | undefined;
   let extent = new T.Box3();
   let frame = 0;
+  let walking = false;
   let orthoHeight = 5;
   let layout = { width: 1, height: 1 };
   const cutting = new T.Plane(new T.Vector3(0, -1, 0), 1.4);
@@ -193,7 +200,7 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
       }
       renderer.shadowMap.enabled = view.shadows;
       sun.castShadow = view.shadows;
-      if (previousView !== view.mode || (firstGeometry && !extent.isEmpty())) fit(view.mode);
+      if (!walking && (previousView !== view.mode || (firstGeometry && !extent.isEmpty()))) fit(view.mode);
       previousView = view.mode;
       redraw();
       let triangles = 0;
@@ -207,6 +214,32 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
       return { triangles, notes: [...new Set(notes)], width: extent.isEmpty() ? 0 : extent.max.x - extent.min.x, furnitureBounds };
     },
     fit,
+    walk(pose: WalkPose, yaw: number, pitch: number, eye: number) {
+      walking = true;
+      controls.enabled = false;
+      camera = perspective;
+      perspective.zoom = 1;
+      perspective.updateProjectionMatrix();
+      const x = metres(pose.x), y = metres(pose.elevation + eye), z = metres(pose.y);
+      perspective.position.set(x, y, z);
+      perspective.lookAt(x + Math.sin(yaw) * Math.cos(pitch), y + Math.sin(pitch), z + Math.cos(yaw) * Math.cos(pitch));
+      walkLight.position.set(x, y + .15, z);
+      walkLight.visible = true;
+      canvas.dataset.walkX = String(Math.round(pose.x));
+      canvas.dataset.walkY = String(Math.round(pose.y));
+      canvas.dataset.walkElevation = String(Math.round(pose.elevation));
+      redraw();
+    },
+    stopWalk(mode: ViewMode) {
+      if (!walking) return;
+      walking = false;
+      walkLight.visible = false;
+      controls.enabled = true;
+      delete canvas.dataset.walkX;
+      delete canvas.dataset.walkY;
+      delete canvas.dataset.walkElevation;
+      fit(mode);
+    },
     navigate(key: string) {
       if (key === "Home") return fit();
       if (["+", "=", "-"].includes(key)) {
@@ -241,9 +274,19 @@ function viewport(canvas: HTMLCanvasElement, onLost: () => void) {
 export default function CustomViewport({ design, mode, floor, spread, shadows, stairs }: { design: BuildingDocument; stairs: StairConnection[] } & View) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<ReturnType<typeof viewport>>(null);
+  const walkButton = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
   const [summary, setSummary] = useState({ triangles: 0, notes: [] as string[], width: 0, furnitureBounds: "" });
   const [geometryError, setGeometryError] = useState("");
+  const [walking, setWalking] = useState(false);
+  const [walkNotice, setWalkNotice] = useState("");
+
+  function leaveWalk(notice = "") {
+    live.current?.stopWalk(mode);
+    setWalking(false);
+    setWalkNotice(notice);
+    walkButton.current?.focus({ preventScroll: true });
+  }
 
   useEffect(() => {
     const element = canvas.current;
@@ -258,26 +301,33 @@ export default function CustomViewport({ design, mode, floor, spread, shadows, s
   useEffect(() => {
     if (state !== "ready" || !live.current) return;
     try {
-      const result = live.current.update(design, { mode, floor, spread, shadows }, stairs);
+      const result = live.current.update(design, { mode: walking ? "Exterior" : mode, floor, spread, shadows }, stairs);
       setSummary(result);
       setGeometryError("");
     } catch (error) { setGeometryError(error instanceof Error ? error.message : "The model can't currently be displayed."); }
-  }, [state, design, mode, floor, spread, shadows, stairs]);
+  }, [state, design, mode, floor, spread, shadows, stairs, walking]);
 
   return <div className="drafting-3d">
     <div className="drafting-3d-scene">
-      <canvas ref={canvas} aria-label="Custom 3D building model" aria-describedby="studio-3d-controls" tabIndex={state === "ready" ? 0 : -1}
-        hidden={state === "unavailable"} onKeyDown={(event) => { if (live.current?.navigate(event.key) !== false) { event.preventDefault(); event.stopPropagation(); } }} />
+      <canvas ref={canvas} aria-label={walking ? "First-person walkthrough" : "Custom 3D building model"} aria-describedby={walking ? "walk-help" : "studio-3d-controls"} tabIndex={state === "ready" ? 0 : -1}
+        hidden={state === "unavailable"} onKeyDown={(event) => { if (!walking && live.current?.navigate(event.key) !== false) { event.preventDefault(); event.stopPropagation(); } }} />
       {state === "loading" && <p role="status">Preparing 3D preview…</p>}
       {state === "unavailable" && <p role="status">3D preview needs WebGL 2. Your plan and project files are still available.</p>}
       {state === "ready" && !summary.triangles && !geometryError && <p role="status">Draw a wall or room to see it in 3D.</p>}
       {geometryError && <p role="alert">{geometryError}</p>}
     </div>
     {state === "ready" && <div id="studio-3d-controls" className="drafting-toolbar">
-      <button type="button" onClick={() => live.current?.fit()}>Fit 3D model</button>
-      <span>Drag to orbit · Right-drag to pan · Scroll to zoom · Arrow keys and +/− on the model</span>
+      {!walking && <button type="button" onClick={() => live.current?.fit()}>Fit 3D model</button>}
+      <button ref={walkButton} aria-pressed={walking} type="button" onClick={() => {
+        if (walking) leaveWalk();
+        else { setWalkNotice(""); setWalking(true); }
+      }}>{walking ? "Exit walkthrough" : "Enter walkthrough"}</button>
+      {!walking && <span>Drag to orbit · Right-drag to pan · Scroll to zoom · Arrow keys and +/− on the model</span>}
       <output aria-label="3D mesh triangle count" data-width={summary.width.toFixed(3)} data-furniture-bounds={summary.furnitureBounds}>{summary.triangles} triangles</output>
       {summary.notes.map((note) => <span role="status" key={note}>{note}</span>)}
     </div>}
+    {walkNotice && <p className="drafting-message" role="status">{walkNotice}</p>}
+    {walking && state === "ready" && <WalkthroughControls canvas={canvas} levels={design.levels} floor={floor} stairs={stairs}
+      display={(pose, yaw, pitch, eye) => live.current?.walk(pose, yaw, pitch, eye)} onExit={leaveWalk} />}
   </div>;
 }

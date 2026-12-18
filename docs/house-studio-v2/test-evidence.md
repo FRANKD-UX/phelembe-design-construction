@@ -45,3 +45,9 @@ Baseline captures at 1440 × 1000 (`prefers-reduced-motion: reduce`): `/tmp/open
 - ESLint, TypeScript, Pages build, export validation and `git diff --check` passed. Production dependency audit reported zero vulnerabilities.
 - Full Pages run passed 34 of 35 checks, including all regressions and a real drag/rotate/duplicate/delete workflow that verifies world-space 3D bounds. The sole failure assumed three solids for every item, incorrectly excluding the two-piece counter. The revised catalogue assertion checks finite, positive primitives and rotated bounds; all seven geometry tests then passed against the same export.
 - Furnished interior capture: `/tmp/opencode/phelembe-v2/hs05-furnished.png`.
+
+## HS-06
+
+- ESLint, TypeScript, Pages build, export validation and `git diff --check` passed.
+- Pages Playwright: **39 passed** (1.4m). The browser entered a custom two-room plan, crossed its doorway, stopped at the far wall, and returned focus to the walkthrough trigger after Escape. A blank plan reported no interior spawn and returned to orbit. Domain assertions cover swept collision against walls and windows, true doorway clearance, climbing to an upper slab and refusing to fall into its well.
+- First-person capture: `/tmp/opencode/phelembe-v2/hs06-walkthrough.png`.
